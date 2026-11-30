@@ -235,6 +235,10 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
             if (!OutputPolicy.ShowsLiveOutput(output.IsErrorStream))
                 Recorder.SendMessage(TestMessageLevel.Warning, output.Content.TrimEnd());
         }
+
+        // Standard output (Console.Out, TestContext.Out) is never sent live, NUnit keeps it in the suite result
+        if (OutputPolicy.CollectsOutput(isErrorStream: false) && !resultNode.Output.IsNullOrWhiteSpace())
+            Recorder.SendMessage(TestMessageLevel.Warning, resultNode.Output.TrimEnd());
     }
 
     private static readonly string Nl = Environment.NewLine;
