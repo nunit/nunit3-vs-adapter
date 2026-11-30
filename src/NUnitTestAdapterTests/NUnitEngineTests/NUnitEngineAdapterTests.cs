@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 using NSubstitute;
 using NUnit.Engine;
 using NUnit.Framework;
@@ -94,14 +95,31 @@ public class NUnitEngineAdapterTests
     [Test]
     public void RequestStopIsCooperativeAndDoesNotWait()
     {
+        using var release = new ManualResetEventSlim();
         var runner = Substitute.For<ITestRunner>();
         runner.IsTestRunning.Returns(true);
+        runner.When(r => r.StopRun(false)).Do(_ => release.Wait());
 
-        AdapterWith(runner).RequestStop();
+        var request = AdapterWith(runner).RequestStop();
 
+        Assert.That(request.IsCompleted, Is.False, "RequestStop waited for the stop request");
+        release.Set();
+        Assert.That(request.Wait(TimeSpan.FromSeconds(5)), Is.True);
         runner.Received(1).StopRun(false);
         runner.DidNotReceive().StopRun(true);
         _ = runner.DidNotReceive().IsTestRunning;
+    }
+
+    [Test]
+    public void RequestStopDoesNotFaultWhenTheRequestThrows()
+    {
+        var runner = Substitute.For<ITestRunner>();
+        runner.When(r => r.StopRun(false)).Do(_ => throw new InvalidOperationException("runner closed"));
+
+        var request = AdapterWith(runner).RequestStop();
+
+        Assert.That(request.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(request.IsFaulted, Is.False);
     }
 
     [Test]

@@ -39,7 +39,7 @@ public interface INUnitEngineAdapter
     NUnitResults Explore(TestFilter filter);
     NUnitResults Run(ITestEventListener listener, TestFilter filter);
     void StopRun();
-    void RequestStop();
+    Task RequestStop();
     void SetDump(IDumpXml dumpXml);
 
     T GetService<T>()
@@ -146,12 +146,19 @@ public class NUnitEngineAdapter : INUnitEngineAdapter, IDisposable
     /// <summary>
     /// Asks the framework to stop without waiting: no new tests start, and NUnit 5 cancels the
     /// tests' CancellationToken. Running tests finish, with their teardowns.
+    /// The request runs on its own task, because the caller can be a test event callback.
     /// </summary>
-    public void RequestStop()
+    /// <returns>The task sending the request; it never faults.</returns>
+    public Task RequestStop()
     {
         var runner = Runner;
-        if (runner != null)
-            TryStop(runner, force: false);
+        if (runner == null)
+            return Task.CompletedTask;
+        return Task.Run(() => runner.StopRun(false)).ContinueWith(t =>
+        {
+            if (t.IsFaulted)
+                LogToDump("EngineLog", $"NUnitEngineAdapter.RequestStop() exception: {t.Exception?.InnerException}", LogLevel.Warning);
+        });
     }
 
     /// <summary>
