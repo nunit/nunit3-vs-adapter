@@ -31,6 +31,11 @@ public abstract class MtpCsProjAcceptanceTests : CsProjAcceptanceTests
     /// </summary>
     protected string TestApplicationPath => $@"bin\Debug\{Framework}\Test.exe";
 
+    /// <summary>
+    /// Version of the NUnit package the test project references.
+    /// </summary>
+    protected virtual string NUnitPackageVersion => NUnitVersion(Framework);
+
     protected override IsolatedWorkspace CreateTestWorkspace(string framework)
     {
         return CreateWorkspace()
@@ -49,7 +54,7 @@ public abstract class MtpCsProjAcceptanceTests : CsProjAcceptanceTests
                       </PropertyGroup>
 
                       <ItemGroup>
-                        <PackageReference Include='NUnit' Version='{NUnitVersion(framework)}' />
+                        <PackageReference Include='NUnit' Version='{NUnitPackageVersion}' />
                         <PackageReference Include='NUnit3TestAdapter' Version='{NuGetPackageVersion}' />
                         <PackageReference Include='Microsoft.Testing.Extensions.TrxReport' Version='{TestingPlatformTrxReportVersion}' />
                       </ItemGroup>

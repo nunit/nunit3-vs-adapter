@@ -197,7 +197,7 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
 
             if (result.TestCaseResult.Outcome == TestOutcome.Failed && Settings.StopOnError)
             {
-                Executor.StopRun();
+                Executor.RequestStop();
             }
         }
     }

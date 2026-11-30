@@ -21,6 +21,11 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
     public string ExplicitMode { get; set; } = string.Empty;  // Empty means we don't set it, but rely on default.
 
     /// <summary>
+    /// Sets NUnit.StopOnError=true, for dotnet test and MTP runs.
+    /// </summary>
+    public bool StopOnError { get; set; } = false;
+
+    /// <summary>
     /// MTP runs only: sets RunConfiguration/DesignMode, so the adapter takes the same path as
     /// for Visual Studio Test Explorer (RunType.Ide), including the FullyQualifiedName fast path.
     /// </summary>
@@ -99,12 +104,20 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
             dotnettest.Add("NUnit.Verbosity=5");
         }
 
+        bool hasPrefix = hasNUnitWhere || verbose;
         if (ExplicitMode != string.Empty)
         {
-            bool hasPrefix = hasNUnitWhere || verbose;
             if (!hasPrefix)
                 dotnettest.Add("--");
+            hasPrefix = true;
             dotnettest.Add($"NUnit.ExplicitMode={ExplicitMode}");
+        }
+
+        if (StopOnError)
+        {
+            if (!hasPrefix)
+                dotnettest.Add("--");
+            dotnettest.Add("NUnit.StopOnError=true");
         }
 
         log?.Invoke($"\n{dotnettest.ArgumentsAsEscapedString}");
@@ -221,6 +234,19 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
     }
 
     /// <summary>
+    /// Runs a Microsoft Testing Platform test application with the given arguments, and kills it
+    /// with a <see cref="TimeoutException"/> if it does not exit within <paramref name="timeout"/>.
+    /// </summary>
+    public ProcessRunResult MtpRun(string executablePath, IEnumerable<string> arguments, TimeSpan timeout, Action<string> log = null)
+    {
+        var run = ConfigureRun(Path.Combine(Directory, executablePath)).AddRange(arguments);
+        log?.Invoke($"\n{run.ArgumentsAsEscapedString}");
+        var result = run.Run(throwOnError: false, timeout);
+        log?.Invoke($"\n{result.StdOut}");
+        return result;
+    }
+
+    /// <summary>
     /// Runs a Microsoft Testing Platform test application with <c>--list-tests</c> and returns
     /// the display names it reports.
     ///
@@ -267,7 +293,7 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
     /// </summary>
     private string WriteNUnitRunSettings()
     {
-        if (!DumpTestExecution && ExplicitMode == string.Empty && !DesignMode)
+        if (!DumpTestExecution && ExplicitMode == string.Empty && !DesignMode && !StopOnError)
             return null;
 
         var settings = new StringBuilder();
@@ -283,6 +309,9 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
 
         if (ExplicitMode != string.Empty)
             settings.AppendLine($"    <ExplicitMode>{ExplicitMode}</ExplicitMode>");
+
+        if (StopOnError)
+            settings.AppendLine("    <StopOnError>true</StopOnError>");
 
         settings.AppendLine("  </NUnit>");
         settings.AppendLine("</RunSettings>");

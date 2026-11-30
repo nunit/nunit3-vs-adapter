@@ -170,6 +170,22 @@ public class NUnitEventListenerTests
     //    Assert.AreEqual(message, testLog.Events[1].TestResult.ErrorMessage);
     // }
 
+    /// <summary>
+    /// StopOnError asks for a cooperative stop that does not wait, since this runs inside a test event (issue 367).
+    /// </summary>
+    [TestCase("Failed", true, 1)]
+    [TestCase("Failed", false, 0)]
+    [TestCase("Passed", true, 0)]
+    public void TestFinished_StopOnError_RequestsStopAfterFailure(string result, bool stopOnError, int expectedRequests)
+    {
+        settings.StopOnError.Returns(stopOnError);
+        var node = FakeTestData.GetResultNode().AsString().Replace("result='Passed'", $"result='{result}'");
+
+        listener.TestFinished(new NUnitTestEventTestCase(node));
+
+        executor.Received(expectedRequests).RequestStop();
+    }
+
     #endregion
 
     #region TestOutput Tests
