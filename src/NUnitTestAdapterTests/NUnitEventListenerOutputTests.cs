@@ -156,6 +156,36 @@ public class NUnitEventListenerOutputTests
         recorder.Received().SendMessage(TestMessageLevel.Warning, "Setup diagnostics");
     }
 
+    /// <summary>
+    /// Standard output written in a failing OneTimeSetUp is only in the suite result, not in a test-output event.
+    /// </summary>
+    [TestCase("All", true)]
+    [TestCase("Failed", true)]
+    [TestCase("None", false)]
+    public void ThatStandardOutputOfFailedSuiteIsSent(string showStdout, bool expectSent)
+    {
+        UseRealSettings($"<ShowStdout>{showStdout}</ShowStdout>");
+        var sut = new NUnitEventListener(converter, executor);
+
+        sut.OnTestEvent("<test-suite type='TestFixture' id='0-1000' name='UnitTests' fullname='UnitTests' result='Failed' site='SetUp'><failure><message><![CDATA[Boom]]></message></failure><output><![CDATA[Setup stdout\n]]></output></test-suite>");
+
+        if (expectSent)
+            recorder.Received().SendMessage(TestMessageLevel.Warning, "Setup stdout");
+        else
+            recorder.DidNotReceive().SendMessage(Arg.Any<TestMessageLevel>(), "Setup stdout");
+    }
+
+    [Test]
+    public void ThatStandardOutputOfPassingSuiteIsNotSent()
+    {
+        UseRealSettings("<ShowStdout>All</ShowStdout>");
+        var sut = new NUnitEventListener(converter, executor);
+
+        sut.OnTestEvent("<test-suite type='TestFixture' id='0-1000' name='UnitTests' fullname='UnitTests' result='Passed'><output><![CDATA[Setup stdout\n]]></output></test-suite>");
+
+        recorder.DidNotReceive().SendMessage(Arg.Any<TestMessageLevel>(), Arg.Any<string>());
+    }
+
     private void ConverterReturns(TestOutcome outcome, string consoleOutput)
     {
         var testCase = new TestCase("UnitTests.Test1", new Uri(NUnit3TestExecutor.ExecutorUri), "UnitTests.dll");
