@@ -8,7 +8,7 @@ namespace NUnit.VisualStudio.TestAdapter.Tests.Acceptance.WorkspaceTools;
 
 public static class ProcessUtils
 {
-    public static ProcessRunResult Run(string workingDirectory, string fileName, IEnumerable<string> arguments = null)
+    public static ProcessRunResult Run(string workingDirectory, string fileName, IEnumerable<string> arguments = null, TimeSpan? timeout = null)
     {
         if (!Path.IsPathRooted(workingDirectory))
             throw new ArgumentException(nameof(workingDirectory), "Working directory must not be relative.");
@@ -64,6 +64,13 @@ public static class ProcessUtils
         process.Start();
         process.BeginErrorReadLine();
         process.BeginOutputReadLine();
+        if (timeout is { } limit && !process.WaitForExit((int)limit.TotalMilliseconds))
+        {
+            process.Kill();
+            process.WaitForExit();
+            throw new TimeoutException($"{fileName} {escapedArguments} did not exit within {limit.TotalSeconds}s and was killed.\n{stdout}\n{stderr}");
+        }
+
         process.WaitForExit();
 
         return new ProcessRunResult(

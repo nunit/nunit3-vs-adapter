@@ -57,6 +57,7 @@ public class NUnitEventListenerTests
         executor.Settings.Returns(settings);
         executor.FrameworkHandle.Returns(testLog);
         settings.CollectSourceInformation.Returns(true);
+        settings.ShowStdout.Returns(CapturedOutputMode.None); // Matches the substitute's ConsoleOut = 0
         using var testConverter = new TestConverterForXml(new TestLogger(new MessageLoggerStub()), FakeTestData.AssemblyPath, settings);
         fakeTestNode = new NUnitEventTestCase(FakeTestData.GetTestNode());
 
@@ -126,6 +127,7 @@ public class NUnitEventListenerTests
         testcase.FullName.Returns($"Issue516.Tests.Test1({data})");
         testcase.Output.Returns($"{data}");
         settings.ConsoleOut.Returns(1);
+        settings.ShowStdout.Returns(CapturedOutputMode.All);
         listener.TestFinished(testcase);
         Assert.That(testLog.Events, Is.Empty);
     }
@@ -167,6 +169,22 @@ public class NUnitEventListenerTests
     //    Assert.AreEqual(outcome, testLog.Events[1].TestResult.Outcome);
     //    Assert.AreEqual(message, testLog.Events[1].TestResult.ErrorMessage);
     // }
+
+    /// <summary>
+    /// StopOnError asks for a cooperative stop that does not wait, since this runs inside a test event (issue 367).
+    /// </summary>
+    [TestCase("Failed", true, 1)]
+    [TestCase("Failed", false, 0)]
+    [TestCase("Passed", true, 0)]
+    public void TestFinished_StopOnError_RequestsStopAfterFailure(string result, bool stopOnError, int expectedRequests)
+    {
+        settings.StopOnError.Returns(stopOnError);
+        var node = FakeTestData.GetResultNode().AsString().Replace("result='Passed'", $"result='{result}'");
+
+        listener.TestFinished(new NUnitTestEventTestCase(node));
+
+        executor.Received(expectedRequests).RequestStop();
+    }
 
     #endregion
 

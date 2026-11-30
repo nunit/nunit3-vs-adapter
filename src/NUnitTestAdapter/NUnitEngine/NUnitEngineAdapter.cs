@@ -39,6 +39,7 @@ public interface INUnitEngineAdapter
     NUnitResults Explore(TestFilter filter);
     NUnitResults Run(ITestEventListener listener, TestFilter filter);
     void StopRun();
+    Task RequestStop();
     void SetDump(IDumpXml dumpXml);
 
     T GetService<T>()
@@ -55,7 +56,7 @@ public class NUnitEngineAdapter : INUnitEngineAdapter, IDisposable
     private IDumpXml dump;
     private TestPackage package;
     private ITestEngine TestEngine { get; set; }
-    private ITestRunner Runner { get; set; }
+    internal ITestRunner Runner { get; set; }
 
     internal event Action<ITestEngine> InternalEngineCreated;
 
@@ -137,38 +138,89 @@ public class NUnitEngineAdapter : INUnitEngineAdapter, IDisposable
         return service;
     }
 
+    /// <summary>
+    /// How long each stage of a stop may take before the next one starts.
+    /// </summary>
+    internal TimeSpan StopTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Asks the framework to stop without waiting: no new tests start, and NUnit 5 cancels the
+    /// tests' CancellationToken. Running tests finish, with their teardowns.
+    /// The request runs on its own task, because the caller can be a test event callback.
+    /// </summary>
+    /// <returns>The task sending the request; it never faults.</returns>
+    public Task RequestStop()
+    {
+        var runner = Runner;
+        if (runner == null)
+            return Task.CompletedTask;
+        return Task.Run(() => runner.StopRun(false)).ContinueWith(t =>
+        {
+            if (t.IsFaulted)
+                LogToDump("EngineLog", $"NUnitEngineAdapter.RequestStop() exception: {t.Exception?.InnerException}", LogLevel.Warning);
+        });
+    }
+
+    /// <summary>
+    /// Stops the run and waits for it to end (issue 367). The stop is cooperative first, so teardowns run.
+    /// Only when the run has not ended within StopTimeout is it forced. A forced stop aborts test threads
+    /// on .NET Framework only, and NUnit 5 rejects it, but the engine then reports the unfinished tests
+    /// and ends the run, so the host is not left waiting.
+    /// </summary>
     public void StopRun()
     {
-        LogToDump("EngineLog", "NUnitEngineAdapter.StopRun() - starting");
+        var runner = Runner;
+        if (runner == null)
+            return;
+        LogToDump("EngineLog", "NUnitEngineAdapter.StopRun() - requesting cooperative stop");
 
+        if (TryStop(runner, force: false) && WaitForRunToEnd(runner))
+        {
+            LogToDump("EngineLog", "NUnitEngineAdapter.StopRun() - run ended");
+            return;
+        }
+
+        LogToDump("EngineLog", $"NUnitEngineAdapter.StopRun() - run did not end within {StopTimeout.TotalSeconds}s, forcing stop", LogLevel.Warning);
+        if (TryStop(runner, force: true))
+            LogToDump("EngineLog", "NUnitEngineAdapter.StopRun() - forced stop completed");
+    }
+
+    private bool TryStop(ITestRunner runner, bool force)
+    {
         try
         {
-            // Enhanced graceful-then-force pattern for better reliability
-            var stopTask = Task.Run(() => Runner?.StopRun(true));
-            var gracefulTimeout = TimeSpan.FromSeconds(5);
+            if (Task.Run(() => runner.StopRun(force)).Wait(StopTimeout))
+                return true;
+            LogToDump("EngineLog", $"NUnitEngineAdapter.StopRun({force}) - TIMEOUT after {StopTimeout.TotalSeconds}s", LogLevel.Warning);
+        }
+        catch (Exception ex)
+        {
+            // NUnit 5 rejects a forced stop with NotSupportedException; never let a stop throw
+            LogToDump("EngineLog", $"NUnitEngineAdapter.StopRun({force}) exception: {ex.InnerException ?? ex}", LogLevel.Warning);
+        }
 
-            if (stopTask.Wait(gracefulTimeout))
-            {
-                LogToDump("EngineLog", "NUnitEngineAdapter.StopRun() - completed gracefully");
-            }
-            else
-            {
-                LogToDump("EngineLog", $"NUnitEngineAdapter.StopRun() - TIMEOUT after {gracefulTimeout.TotalSeconds}s, proceeding with force cleanup", LogLevel.Warning);
+        return false;
+    }
 
-                // Force cleanup - don't wait for hanging StopRun
-                // This allows the adapter to continue with cleanup
+    private bool WaitForRunToEnd(ITestRunner runner)
+    {
+        var deadline = DateTime.UtcNow + StopTimeout;
+        try
+        {
+            while (runner.IsTestRunning)
+            {
+                if (DateTime.UtcNow >= deadline)
+                    return false;
+                Thread.Sleep(50);
             }
         }
         catch (Exception ex)
         {
-            LogToDump("EngineLog", $"StopRun exception: {ex}", LogLevel.Warning);
-
-            // Also log any inner exceptions separately for clarity
-            if (ex.InnerException != null)
-            {
-                LogToDump("EngineLog", $"StopRun inner exception: {ex.InnerException}", LogLevel.Warning);
-            }
+            // A runner closed by the run thread meanwhile has ended
+            LogToDump("EngineLog", $"NUnitEngineAdapter.StopRun() - runner state unavailable: {ex.Message}", LogLevel.Warning);
         }
+
+        return true;
     }
 
     public void CloseRunner()
@@ -183,17 +235,10 @@ public class NUnitEngineAdapter : INUnitEngineAdapter, IDisposable
 
         try
         {
-            // Enhanced close with graceful-then-force pattern
             if (Runner.IsTestRunning)
             {
-                LogToDump("EngineLog", "NUnitEngineAdapter.CloseRunner() - test is running, stopping with timeout");
-
-                // Try graceful stop with timeout
-                var stopTask = Task.Run(() => Runner.StopRun(true));
-                if (!stopTask.Wait(TimeSpan.FromSeconds(3)))
-                {
-                    LogToDump("EngineLog", "NUnitEngineAdapter.CloseRunner() - StopRun timeout during close", LogLevel.Warning);
-                }
+                LogToDump("EngineLog", "NUnitEngineAdapter.CloseRunner() - test is running, stopping it");
+                StopRun();
             }
 
             LogToDump("EngineLog", "NUnitEngineAdapter.CloseRunner() - unloading and disposing runner");
