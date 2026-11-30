@@ -60,7 +60,10 @@ public enum LogLevel
 
 public interface INUnit3TestExecutor
 {
-    void StopRun();
+    /// <summary>
+    /// Stops starting new tests, without waiting. Used by StopOnError from inside a test event.
+    /// </summary>
+    void RequestStop();
     IDumpXml Dump { get; }
     IAdapterSettings Settings { get; }
     IFrameworkHandle FrameworkHandle { get; }
@@ -438,7 +441,7 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
                 ReportCancelledTests();
             }
 
-            // Stop NUnit engine gracefully
+            // Cooperative stop first, so teardowns run; forced only if the run does not end (issue 367)
             NUnitEngineAdapter?.StopRun();
 
             TestLog.Debug("Cancel completed - engine stopped");
@@ -798,6 +801,8 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
     }
 
     #endregion
+
+    public void RequestStop() => NUnitEngineAdapter?.RequestStop();
 
     public void StopRun()
     {

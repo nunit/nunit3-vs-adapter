@@ -221,6 +221,19 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
     }
 
     /// <summary>
+    /// Runs a Microsoft Testing Platform test application with the given arguments, and kills it
+    /// with a <see cref="TimeoutException"/> if it does not exit within <paramref name="timeout"/>.
+    /// </summary>
+    public ProcessRunResult MtpRun(string executablePath, IEnumerable<string> arguments, TimeSpan timeout, Action<string> log = null)
+    {
+        var run = ConfigureRun(Path.Combine(Directory, executablePath)).AddRange(arguments);
+        log?.Invoke($"\n{run.ArgumentsAsEscapedString}");
+        var result = run.Run(throwOnError: false, timeout);
+        log?.Invoke($"\n{result.StdOut}");
+        return result;
+    }
+
+    /// <summary>
     /// Runs a Microsoft Testing Platform test application with <c>--list-tests</c> and returns
     /// the display names it reports.
     ///

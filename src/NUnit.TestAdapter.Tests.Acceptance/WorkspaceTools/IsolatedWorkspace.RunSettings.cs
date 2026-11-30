@@ -20,9 +20,9 @@ partial class IsolatedWorkspace
             FileName = fileName;
         }
 
-        public ProcessRunResult Run(bool throwOnError = true)
+        public ProcessRunResult Run(bool throwOnError = true, TimeSpan? timeout = null)
         {
-            var result = ProcessUtils.Run(WorkingDirectory, FileName, Arguments);
+            var result = ProcessUtils.Run(WorkingDirectory, FileName, Arguments, timeout);
             if (throwOnError) result.ThrowIfError();
             return result;
         }
