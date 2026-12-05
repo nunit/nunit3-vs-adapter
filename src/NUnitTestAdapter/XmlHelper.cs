@@ -44,12 +44,30 @@ public static class XmlHelper
             return doc.FirstChild;
         }
 
+    /// <summary>
+    /// Parses an XML document, such as a test event, and returns its first node.
+    /// </summary>
+    /// <remarks>
+    /// The engine sends two events for every test case. Reading the string itself gives the reader
+    /// a buffer of the event's size instead of the 4K chars it takes for a TextReader, and the
+    /// documents parsed on one thread share a name table instead of building one each.
+    /// </remarks>
     public static XmlNode CreateXmlNode(string xml)
     {
-            var doc = new XmlDocument();
-            doc.LoadXml(xml);
-            return doc.FirstChild;
-        }
+        var nameTable = threadNameTable ??= new NameTable();
+        var doc = new XmlDocument(nameTable);
+        using var reader = new XmlTextReader(xml, XmlNodeType.Document, new XmlParserContext(nameTable, null, null, XmlSpace.None))
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+        };
+        doc.Load(reader);
+        return doc.FirstChild;
+    }
+
+    // A name table is not thread-safe, and the documents parsed on a thread add their names to it.
+    [ThreadStatic]
+    private static NameTable threadNameTable;
 
     public static XmlNode ToXml(this string xml)
     {
