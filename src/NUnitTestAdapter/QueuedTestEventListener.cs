@@ -39,7 +39,9 @@ namespace NUnit.VisualStudio.TestAdapter;
 /// The framework raises every event of a run on one thread, and raises the next one only when the
 /// listener has returned. Turning an event into a test result and reporting it to the test platform
 /// takes as long as producing it, so the two run side by side instead of one after the other.
-/// <see cref="Complete"/> waits until every event has been handled.
+/// Whether an event is reported is decided when it arrives, as when the listener is called directly: an event
+/// that arrives after the run has been cancelled is dropped, and one that arrived before is reported even if
+/// the run is cancelled while it waits. <see cref="Complete"/> waits until every event has been handled.
 /// </remarks>
 public sealed class QueuedTestEventListener :
 #if NET462
@@ -47,16 +49,21 @@ public sealed class QueuedTestEventListener :
 #endif
     ITestEventListener, IDisposable
 {
-    private readonly ITestEventListener listener;
+    private readonly Action<string> reportEvent;
+    private readonly Func<bool> isCancelled;
     private readonly ITestLogger logger;
     private readonly BlockingCollection<string> events = new();
     private readonly Thread thread;
     private volatile bool completed;
     private bool disposed;
 
-    public QueuedTestEventListener(ITestEventListener listener, ITestLogger logger)
+    /// <param name="reportEvent">Reports an event, whether or not the run has been cancelled since it arrived.</param>
+    /// <param name="isCancelled">Whether the run has been cancelled.</param>
+    /// <param name="logger">Where an exception while reporting an event goes.</param>
+    public QueuedTestEventListener(Action<string> reportEvent, Func<bool> isCancelled, ITestLogger logger)
     {
-        this.listener = listener;
+        this.reportEvent = reportEvent;
+        this.isCancelled = isCancelled;
         this.logger = logger;
         thread = new Thread(HandleEvents)
         {
@@ -76,6 +83,9 @@ public sealed class QueuedTestEventListener :
 
     public void OnTestEvent(string report)
     {
+        if (isCancelled())
+            return;
+
         if (!completed)
         {
             try
@@ -126,12 +136,19 @@ public sealed class QueuedTestEventListener :
     {
         try
         {
-            listener.OnTestEvent(report);
+            reportEvent(report);
         }
         catch (Exception ex)
         {
             // The thread must go on: an exception here would end the process.
-            logger.Warning("Error processing a test event", ex);
+            try
+            {
+                logger.Warning("Error processing a test event", ex);
+            }
+            catch
+            {
+                // The logger failed too, and there is nowhere left to report it.
+            }
         }
     }
 }

@@ -39,8 +39,11 @@ public abstract class Execution(IExecutionContext ctx)
 
         var converter = CreateConverter(discovery);
         using var eventListener = new NUnitEventListener(converter, nUnit3TestExecutor);
-        // Synchronous events must reach the test platform while their test runs.
-        using var queuedListener = Settings.SynchronousEvents ? null : new QueuedTestEventListener(eventListener, TestLog);
+        // Synchronous events must reach the test platform while their test runs, and the XML dump is not
+        // thread-safe: the run's own thread writes to it too.
+        using var queuedListener = Settings.SynchronousEvents || Settings.DumpXmlTestResults
+            ? null
+            : new QueuedTestEventListener(eventListener.ReportEvent, () => nUnit3TestExecutor.IsCancelled, TestLog);
         ITestEventListener listener = queuedListener ?? (ITestEventListener)eventListener;
 
         if (nUnit3TestExecutor.IsCancelled)

@@ -82,6 +82,27 @@ public class NUnitEventListenerTests
         VerifyTestCase(testLog.Events[0].TestCase);
     }
 
+    [Test]
+    public void OnTestEvent_AfterCancellation_DropsTheEvent()
+    {
+        executor.IsCancelled.Returns(true);
+
+        listener.OnTestEvent("<start-test id='123' name='FakeTestMethod'/>");
+
+        Assert.That(testLog.Events, Is.Empty);
+    }
+
+    [Test]
+    public void ReportEvent_AfterCancellation_ReportsAnEventThatArrivedBefore()
+    {
+        executor.IsCancelled.Returns(true);
+
+        listener.ReportEvent("<start-test id='123' name='FakeTestMethod'/>");
+
+        Assert.That(testLog.Events, Has.Count.EqualTo(1));
+        Assert.That(testLog.Events[0].EventType, Is.EqualTo(FakeFrameworkHandle.EventType.RecordStart));
+    }
+
     #endregion
 
     #region TestFinished Tests

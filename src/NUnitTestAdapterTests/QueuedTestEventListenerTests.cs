@@ -37,19 +37,23 @@ public class QueuedTestEventListenerTests
 {
     private RecordingListener inner;
     private ITestLogger logger;
+    private bool cancelled;
 
     [SetUp]
     public void SetUp()
     {
         inner = new RecordingListener();
         logger = Substitute.For<ITestLogger>();
+        cancelled = false;
     }
+
+    private QueuedTestEventListener CreateListener() => new(inner.OnTestEvent, () => cancelled, logger);
 
     [Test]
     public void CompleteWaitsForEveryEventInTheOrderSent()
     {
         var events = Enumerable.Range(0, 1000).Select(i => $"<start-test id='0-{i}' />").ToList();
-        using var sut = new QueuedTestEventListener(inner, logger);
+        using var sut = CreateListener();
 
         foreach (var report in events)
             sut.OnTestEvent(report);
@@ -61,7 +65,7 @@ public class QueuedTestEventListenerTests
     [Test]
     public void EventsAreHandledOnAnotherThread()
     {
-        using var sut = new QueuedTestEventListener(inner, logger);
+        using var sut = CreateListener();
 
         sut.OnTestEvent("<start-test id='0-1' />");
         sut.Complete();
@@ -73,7 +77,7 @@ public class QueuedTestEventListenerTests
     public void EventsAfterAFailedOneAreHandled()
     {
         inner.FailOn = "<start-test id='0-1' />";
-        using var sut = new QueuedTestEventListener(inner, logger);
+        using var sut = CreateListener();
 
         sut.OnTestEvent("<start-test id='0-1' />");
         sut.OnTestEvent("<start-test id='0-2' />");
@@ -86,7 +90,7 @@ public class QueuedTestEventListenerTests
     [Test]
     public void AnEventAfterCompleteIsHandledAtOnce()
     {
-        using var sut = new QueuedTestEventListener(inner, logger);
+        using var sut = CreateListener();
         sut.OnTestEvent("<start-test id='0-1' />");
         sut.Complete();
 
@@ -96,14 +100,50 @@ public class QueuedTestEventListenerTests
         Assert.That(inner.ThreadIds.Last(), Is.EqualTo(Environment.CurrentManagedThreadId));
     }
 
-    private sealed class RecordingListener : ITestEventListener
+    [Test]
+    public void EventsThatArrivedBeforeACancellationAreReported()
+    {
+        using var release = new ManualResetEventSlim();
+        inner.Gate = release;
+        using var sut = CreateListener();
+
+        sut.OnTestEvent("<start-test id='0-1' />");
+        sut.OnTestEvent("<test-case id='0-1' />");
+        cancelled = true;
+        sut.OnTestEvent("<start-test id='0-2' />");
+        release.Set();
+        sut.Complete();
+
+        Assert.That(inner.Reports, Is.EqualTo(new[] { "<start-test id='0-1' />", "<test-case id='0-1' />" }));
+    }
+
+    [Test]
+    public void AFailingLoggerDoesNotStopTheEventThread()
+    {
+        inner.FailOn = "<start-test id='0-1' />";
+        logger.When(x => x.Warning(Arg.Any<string>(), Arg.Any<Exception>()))
+            .Do(_ => throw new InvalidOperationException("logger failed"));
+        using var sut = CreateListener();
+
+        sut.OnTestEvent("<start-test id='0-1' />");
+        sut.OnTestEvent("<start-test id='0-2' />");
+        sut.Complete();
+
+        Assert.That(inner.Reports, Is.EqualTo(new[] { "<start-test id='0-2' />" }));
+    }
+
+    private sealed class RecordingListener
     {
         public List<string> Reports { get; } = [];
         public List<int> ThreadIds { get; } = [];
         public string FailOn { get; set; }
 
+        // Holds the event thread until set, so that the events sent meanwhile wait in the queue.
+        public ManualResetEventSlim Gate { get; set; }
+
         public void OnTestEvent(string report)
         {
+            Gate?.Wait();
             if (report == FailOn)
                 throw new InvalidOperationException("listener failed");
 
