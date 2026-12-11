@@ -4,7 +4,7 @@
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="nunit" Version="5.0.0" />
     <PackageVersion Include="nunit.engine" Version="3.23.0" />
@@ -16,13 +16,13 @@
     </PackageVersion>
     <PackageVersion Include="Castle.Core" Version="5.2.1" />
     <PackageVersion Include="Microsoft.Testing.Extensions.VSTestBridge" Version="2.5.3" />
-    <PackageVersion Include="Microsoft.TestPlatform.AdapterUtilities" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.TestPlatform.AdapterUtilities" Version="18.13.0" />
     <!-- Source-only package providing VSTest's filter-expression types (FilterExpressionWrapper /
          TestCaseFilterExpression), compiled directly into the test assembly. This is the same package the
          VSTestBridge uses internally, so the tests build the filter expression exactly as the product
          does. Only available on the dnceng test-tools feed (see nuget.config). -->
     <PackageVersion Include="Microsoft.TestPlatform.Filter.Source" Version="18.10.0-release-26464-30" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyModel" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyModel" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <GlobalPackageReference Include="NUnit.Analyzers" Version="4.15.0">
