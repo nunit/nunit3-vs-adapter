@@ -26,6 +26,14 @@ using NUnit.VisualStudio.TestAdapter.Dump;
 
 namespace NUnit.VisualStudio.TestAdapter.NUnitEngine;
 
+/// <summary>
+/// The kind and id of a test event, read without building the event's document until it is needed.
+/// </summary>
+/// <remarks>
+/// The engine sends a start-test and a test-case event for every test case, and a start-suite and a
+/// test-suite event for every suite. A start-test event needs only its id, and a start-suite event
+/// nothing, so only the other events build an <see cref="XmlNode"/>.
+/// </remarks>
 public class NUnitTestEventHeader : INUnitTestEventForXml
 {
     public enum EventType
@@ -38,23 +46,68 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
         StartRun,  // Currently not used
         StartSuite // Currently not used
     }
-    public XmlNode Node { get; }
+
+    private readonly string report;
+    private XmlNode node;
+
+    public XmlNode Node => node ??= XmlHelper.CreateXmlNode(report);
     public string AsString() => Node.AsString();
     public string FullName => Node.GetAttribute("fullname");
     public string Name => Node.GetAttribute("name");
     public EventType Type { get; }
+
     public NUnitTestEventHeader(string sNode)
     {
-            Node = XmlHelper.CreateXmlNode(sNode);
-            Type = Node.Name switch
+        report = sNode;
+        var rootName = ReadRootElementName(sNode) ?? Node.Name;
+        Type = rootName switch
+        {
+            "start-test" => EventType.StartTest,
+            "test-case" => EventType.TestCase,
+            "test-suite" => EventType.TestSuite,
+            "test-output" => EventType.TestOutput,
+            "start-run" => EventType.StartRun,
+            "start-suite" => EventType.StartSuite,
+            _ => EventType.NoIdea
+        };
+    }
+
+    /// <summary>
+    /// Reads the id attribute of the root element, from the document if it has been built.
+    /// </summary>
+    public string Id
+    {
+        get
+        {
+            if (node != null)
+                return node.GetAttribute("id");
+
+            using var reader = new XmlTextReader(report, XmlNodeType.Document, null)
             {
-                "start-test" => EventType.StartTest,
-                "test-case" => EventType.TestCase,
-                "test-suite" => EventType.TestSuite,
-                "test-output" => EventType.TestOutput,
-                "start-run" => EventType.StartRun,
-                "start-suite" => EventType.StartSuite,
-                _ => EventType.NoIdea
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
             };
+            reader.MoveToContent();
+            return reader.GetAttribute("id");
         }
+    }
+
+    // The name of the root element when the event starts with it, as the framework writes events;
+    // null otherwise, for instance after an XML declaration, so that the document is read instead.
+    private static string ReadRootElementName(string xml)
+    {
+        int start = 0;
+        while (start < xml.Length && char.IsWhiteSpace(xml[start]))
+            start++;
+        if (start >= xml.Length || xml[start] != '<')
+            return null;
+
+        int end = ++start;
+        while (end < xml.Length && xml[end] != '>' && xml[end] != '/' && !char.IsWhiteSpace(xml[end]))
+            end++;
+        if (end == start || end == xml.Length || xml[start] == '?' || xml[start] == '!')
+            return null;
+
+        return xml.Substring(start, end - start);
+    }
 }
