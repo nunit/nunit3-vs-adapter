@@ -86,7 +86,7 @@ namespace NUnit.VisualStudio.TestAdapter.TestingPlatformAdapter
             return Task.CompletedTask;
         }
 
-        protected override async Task SynchronizedRunTestsAsync(
+        protected override Task SynchronizedRunTestsAsync(
         VSTestRunTestExecutionRequest request,
         IMessageBus messageBus,
         CancellationToken cancellationToken)
@@ -121,25 +121,12 @@ namespace NUnit.VisualStudio.TestAdapter.TestingPlatformAdapter
             }
             finally
             {
-                nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "FINALLY block - calling HandleTestCompletion");
-                await HandleTestCompletion(combinedCts.Token.IsCancellationRequested);
-                nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "FINALLY block - HandleTestCompletion completed");
+                // Return control to the testing platform so it can finish the cancelled session.
+                _testSessionActive = false;
             }
 
             nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "EXIT");
-        }
-
-        private async Task HandleTestCompletion(bool wasCancelled)
-        {
-            _testSessionActive = false;
-
-            // Simple direct exit for cancelled runs to avoid platform session hang
-            if (wasCancelled)
-            {
-                // Give platform a moment to try session cleanup
-                await Task.Delay(1000);
-                Environment.Exit(0);
-            }
+            return Task.CompletedTask;
         }
 
 
