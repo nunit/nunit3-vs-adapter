@@ -107,7 +107,7 @@ public class NUnitEngineAdapter : INUnitEngineAdapter, IDisposable
         var timing = new TimingLogger(settings, logger);
         var results = new NUnitResults(Runner.Explore(filter));
         LogToDump("EngineLog", $"NUnitEngineAdapter.Explore() - completed, results: {(results.IsRunnable ? "runnable" : "not runnable")}");
-        return LogTiming(filter, timing, results);
+        return LogTiming("explore", filter, timing, results);
     }
 
     public NUnitResults Run(ITestEventListener listener, TestFilter filter)
@@ -116,12 +116,12 @@ public class NUnitEngineAdapter : INUnitEngineAdapter, IDisposable
         var timing = new TimingLogger(settings, logger);
         var results = new NUnitResults(Runner.Run(listener, filter));
         LogToDump("EngineLog", "NUnitEngineAdapter.Run() - completed");
-        return LogTiming(filter, timing, results);
+        return LogTiming("run", filter, timing, results);
     }
 
-    private NUnitResults LogTiming(TestFilter filter, TimingLogger timing, NUnitResults results)
+    private NUnitResults LogTiming(string action, TestFilter filter, TimingLogger timing, NUnitResults results)
     {
-        timing.LogTime($"Execution engine run time with filter length {filter.Text.Length}");
+        timing.LogTime($"Execution engine {action} time with filter length {filter.Text.Length}");
         if (filter.Text.Length < 300)
             logger?.Debug($"Filter: {filter.Text}");
         return results;
