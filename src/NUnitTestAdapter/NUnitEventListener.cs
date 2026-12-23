@@ -78,6 +78,21 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
             return;
         }
 
+        ReportEvent(report);
+    }
+
+    #endregion
+
+    /// <summary>
+    /// Reports an event to the test platform, whether or not the run has been cancelled since the event arrived.
+    /// </summary>
+    /// <remarks>
+    /// Whether an event is reported is decided once, when it arrives: <see cref="OnTestEvent"/> drops it after
+    /// a cancellation, and so does <see cref="QueuedTestEventListener"/> when it queues the event, so that the
+    /// results of tests that finished before a cancellation are not lost while they wait in its queue.
+    /// </remarks>
+    internal void ReportEvent(string report)
+    {
         var node = new NUnitTestEventHeader(report);
         dumpXml?.AddTestEvent(node.AsString());
         try
@@ -85,7 +100,7 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
             switch (node.Type)
             {
                 case NUnitTestEventHeader.EventType.StartTest:
-                    TestStarted(new NUnitTestEventStartTest(node));
+                    TestStarted(node.Id);
                     break;
 
                 case NUnitTestEventHeader.EventType.TestCase:
@@ -107,8 +122,6 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
             Recorder.SendMessage(TestMessageLevel.Warning, ex.ToString());
         }
     }
-
-    #endregion
 
     #region IDisposable
     private bool disposed;
@@ -139,14 +152,11 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
     }
     #endregion
 
-    public void TestStarted(INUnitTestEventStartTest testNode)
-    {
-        if (Executor.IsCancelled)
-        {
-            return;
-        }
+    public void TestStarted(INUnitTestEventStartTest testNode) => TestStarted(testNode.Id);
 
-        var ourCase = TestConverter.GetCachedTestCase(testNode.Id);
+    private void TestStarted(string testId)
+    {
+        var ourCase = TestConverter.GetCachedTestCase(testId);
 
         // Simply ignore any TestCase not found in the cache
         if (ourCase != null)
@@ -162,11 +172,6 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
     /// <param name="resultNode">resultNode.</param>
     public void TestFinished(INUnitTestEventTestCase resultNode)
     {
-        if (Executor.IsCancelled)
-        {
-            return;
-        }
-
         var testId = resultNode.Id;
         if (OutputNodes.TryGetValue(testId, out var outputNodes))
         {
@@ -204,11 +209,6 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
 
     public void SuiteFinished(INUnitTestEventSuiteFinished resultNode)
     {
-        if (Executor.IsCancelled)
-        {
-            return;
-        }
-
         // Output from OneTimeSetUp/OneTimeTearDown is buffered under the suite id
         OutputNodes.TryGetValue(resultNode.Id, out var outputNodes);
         OutputNodes.Remove(resultNode.Id);
@@ -251,11 +251,6 @@ public class NUnitEventListener(ITestConverterCommon testConverter, INUnit3TestE
     /// <param name="outputNodeEvent">outputNodeEvent.</param>
     public void TestOutput(INUnitTestEventTestOutput outputNodeEvent)
     {
-        if (Executor.IsCancelled)
-        {
-            return;
-        }
-
         if (!OutputPolicy.CollectsOutput(outputNodeEvent.IsErrorStream))
             return;
         string text = outputNodeEvent.Content;
