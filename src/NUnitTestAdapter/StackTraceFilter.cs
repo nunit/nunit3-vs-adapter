@@ -4,11 +4,24 @@
 
 using System;
 using System.IO;
+using System.Linq;
 
 namespace NUnit.VisualStudio.TestAdapter;
 
 internal static class StackTraceFilter
 {
+    // Only the frames NUnit uses to invoke the test, not all of System.Reflection,
+    // so frames where the test's own reflection call fails stay.
+    private static readonly string[] NoiseFrames =
+    [
+        "System.Runtime.",
+        "NUnit.Framework.Internal.",
+        "System.RuntimeMethodHandle.InvokeMethod",
+        "System.Reflection.MethodBaseInvoker.",
+        "System.Reflection.RuntimeMethodInfo.Invoke",
+        "System.Reflection.RuntimeMethodInfo.UnsafeInvokeInternal"
+    ];
+
     public static string Apply(string stackTrace)
     {
         if (string.IsNullOrEmpty(stackTrace))
@@ -20,12 +33,14 @@ internal static class StackTraceFilter
         {
             // MoveNext frames stay: on .NET Framework the throw location in an async method
             // is shown as <Method>d__0.MoveNext(), and handwritten enumerators have them too.
-            if (line.Contains("System.Runtime.", StringComparison.Ordinal) ||
-                line.Contains("NUnit.Framework.Internal.", StringComparison.Ordinal))
+            if (IsNoise(line))
                 continue;
             result.AppendLine(line);
         }
 
         return result.ToString().TrimEnd();
     }
+
+    private static bool IsNoise(string line) =>
+        NoiseFrames.Any(frame => line.Contains(frame, StringComparison.Ordinal));
 }

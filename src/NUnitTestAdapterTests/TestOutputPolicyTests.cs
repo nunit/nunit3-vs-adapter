@@ -120,6 +120,45 @@ public class TestOutputPolicyTests
             "   at App.CustomEnumerator.MoveNext() in CustomEnumerator.cs:line 42"));
     }
 
+    /// <summary>
+    /// Issue 1577. The frames NUnit uses to invoke the test say nothing about the user's code.
+    /// </summary>
+    [Test]
+    public void FilterRemovesReflectionInvokeFrames()
+    {
+        const string trace = """
+               at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+               at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+            """;
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo("   at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12"));
+    }
+
+    [Test]
+    public void FilterRemovesReflectionInvokeFramesOnNetFramework()
+    {
+        const string trace = """
+               at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Object[] arguments, Signature sig, Boolean constructor)
+               at System.Reflection.RuntimeMethodInfo.UnsafeInvokeInternal(Object obj, Object[] parameters, Object[] arguments)
+               at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+            """;
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo("   at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12"));
+    }
+
+    [Test]
+    public void FilterKeepsReflectionFramesFromTheTestsOwnCalls()
+    {
+        const string trace = """
+               at App.Plugin..ctor() in Plugin.cs:line 8
+               at System.Reflection.RuntimeConstructorInfo.Invoke(BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+               at System.Activator.CreateInstance(Type type, Boolean nonPublic, Boolean wrapExceptions)
+               at MyTests.PluginLoads() in Tests.cs:line 20
+            """;
+        var expected = trace.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo(expected));
+    }
+
     [TestCase("Full", false, "trace")]
     [TestCase("Full", true, "trace")]
     [TestCase("None", false, null)]
