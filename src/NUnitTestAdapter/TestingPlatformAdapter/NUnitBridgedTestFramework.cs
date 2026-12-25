@@ -19,8 +19,6 @@ namespace NUnit.VisualStudio.TestAdapter.TestingPlatformAdapter
         private readonly CancellationTokenSource _internalCts = new();
         private readonly TestApplicationBuilderExtensions.NUnitTestFrameworkCapabilities _nunitCapabilities;
         private readonly FixtureDisplayName _fixtureDisplayName;
-        private bool _testSessionActive;
-        private IMessageBus _currentMessageBus;
         private volatile bool _disposed;
 
         /// <summary>
@@ -91,8 +89,6 @@ namespace NUnit.VisualStudio.TestAdapter.TestingPlatformAdapter
         IMessageBus messageBus,
         CancellationToken cancellationToken)
         {
-            _currentMessageBus = messageBus;
-            _testSessionActive = true;
             CurrentMessageBus = messageBus;
             CurrentSessionUid = request.Session?.SessionUid;
 
@@ -102,106 +98,25 @@ namespace NUnit.VisualStudio.TestAdapter.TestingPlatformAdapter
             nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Creating cancellation token");
             using var combinedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _internalCts.Token);
 
-            try
+            nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Registering cancellation callback");
+            using (combinedCts.Token.Register(() =>
             {
-                nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Registering cancellation callback");
-                using (combinedCts.Token.Register(() =>
-                {
-                    nunitExecutor.LogToDump("CANCELLATION CALLBACK", "Starting");
-                    executor.Cancel();
-                    Thread.Sleep(100);
-                    nunitExecutor.LogToDump("CANCELLATION CALLBACK", "Completed");
-                }))
-                {
-                    nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Calling executor.RunTests - START");
-                    executor.RunTests(request.AssemblyPaths, request.RunContext, new FixtureDisplayNameFrameworkHandle(request.FrameworkHandle, _fixtureDisplayName));
-                    nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Calling executor.RunTests - COMPLETED");
-                }
-                nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Exited using block");
-            }
-            finally
+                nunitExecutor.LogToDump("CANCELLATION CALLBACK", "Starting");
+                executor.Cancel();
+                Thread.Sleep(100);
+                nunitExecutor.LogToDump("CANCELLATION CALLBACK", "Completed");
+            }))
             {
-                // Return control to the testing platform so it can finish the cancelled session.
-                _testSessionActive = false;
+                nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Calling executor.RunTests - START");
+                executor.RunTests(request.AssemblyPaths, request.RunContext, new FixtureDisplayNameFrameworkHandle(request.FrameworkHandle, _fixtureDisplayName));
+                nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Calling executor.RunTests - COMPLETED");
             }
+            nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "Exited using block");
 
             nunitExecutor.LogToDump("SynchronizedRunTestsAsync", "EXIT");
             return Task.CompletedTask;
         }
 
-
-        /*
-        private async Task HandleTestCompletion(ITestExecutor executor, bool wasCancelled)
-        {
-            var nunitExecutor = executor as NUnit3TestExecutor;
-            try
-            {
-                nunitExecutor?.LogToDump("HandleTestCompletion", "Starting dispose...");
-
-                // Only dispose the executor
-                if (executor is IDisposable disposable)
-                {
-                    disposable.Dispose();
-                }
-
-                _testSessionActive = false;
-
-                nunitExecutor?.LogToDump(
-                    "HandleTestCompletion",
-                    $"Test completion handled - wasCancelled: {wasCancelled}");
-            }
-            catch (Exception ex)
-            {
-                nunitExecutor?.LogToDump("HandleTestCompletion", $"Error in test completion: {ex.Message}");
-            }
-
-            // NO finally block - NO cleanup - let Dispose() handle everything
-            nunitExecutor?.LogToDump("HandleTestCompletion", "EXIT: HandleTestCompletion completed normally");
-        }
-        */
-
-        private async Task FireAndForgetSessionCleanup(NUnit3TestExecutor nunitExecutor = null)
-        {
-            try
-            {
-                // Use very short timeouts for all operations
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-
-                // Fire session end event but don't wait for confirmation
-                _ = Task.Run(
-                    async () =>
-                    {
-                        try
-                        {
-                            if (_testSessionActive && _currentMessageBus != null)
-                            {
-                                // Just a brief pause - don't actually send events that might block
-                                await Task.Delay(50, cts.Token);
-                                _testSessionActive = false;
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            nunitExecutor?.LogToDump("SessionCleanupFailed", $"Session cleanup failed: {ex.Message}");
-                        }
-                    },
-                    cts.Token);
-
-                // Brief delay to let the fire-and-forget task start
-                await Task.Delay(100, cts.Token);
-
-                // Force garbage collection
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-
-                // Give threads minimal time to respond
-                await Task.Delay(500, cts.Token);
-            }
-            catch (Exception ex)
-            {
-                nunitExecutor?.LogToDump("FireForgetFailed", $"Fire-and-forget cleanup failed: {ex.Message}");
-            }
-        }
 
         protected override void Dispose(bool disposing)
         {
