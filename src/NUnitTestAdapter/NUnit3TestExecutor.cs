@@ -126,11 +126,10 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
     {
         IsMTP = isMTP;
 
-        // For MTP scenarios, register process exit handlers to ensure proper cleanup
+        // For MTP scenarios, register the process exit handler to ensure proper cleanup
         if (isMTP)
         {
             AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
-            Console.CancelKeyPress += OnCancelKeyPress;
         }
     }
 
@@ -148,19 +147,6 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
         catch (Exception ex)
         {
             TestLog.Debug($"Error during process exit cleanup: {ex.Message}");
-        }
-    }
-
-    private void OnCancelKeyPress(object sender, ConsoleCancelEventArgs e)
-    {
-        if (IsMTP && !_cancelled)
-        {
-            e.Cancel = true; // Prevent immediate termination for graceful shutdown
-            _cancelled = true;
-            TestLog.Debug("Cancel key pressed - simple MTP cleanup");
-            StopRun();
-            TestLog.Debug("Cancel key pressed - initiating hard exit after cleanup");
-            Environment.Exit(130);
         }
     }
 
@@ -472,7 +458,6 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
                 try
                 {
                     AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
-                    Console.CancelKeyPress -= OnCancelKeyPress;
                 }
                 catch (Exception ex)
                 {
