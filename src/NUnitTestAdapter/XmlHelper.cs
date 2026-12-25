@@ -22,6 +22,7 @@
 // ***********************************************************************
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Xml;
 
@@ -117,6 +118,18 @@ public static class XmlHelper
             childNode.AppendChild(node.OwnerDocument.CreateCDataSection(data));
             return childNode;
         }
+
+    /// <summary>
+    /// The child elements with the name, in document order.
+    /// </summary>
+    internal static IEnumerable<XmlNode> ChildElements(this XmlNode node, string name)
+    {
+        for (var child = node.FirstChild; child != null; child = child.NextSibling)
+        {
+            if (child.NodeType == XmlNodeType.Element && child.Name == name)
+                yield return child;
+        }
+    }
 
     #region Safe Attribute Access
 

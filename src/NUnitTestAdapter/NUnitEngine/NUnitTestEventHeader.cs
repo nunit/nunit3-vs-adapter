@@ -82,6 +82,9 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
             if (node != null)
                 return node.GetAttribute("id");
 
+            if (TryReadId(report, out string id))
+                return id;
+
             using var reader = new XmlTextReader(report, XmlNodeType.Document, null)
             {
                 DtdProcessing = DtdProcessing.Prohibit,
@@ -92,22 +95,57 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
         }
     }
 
-    // The name of the root element when the event starts with it, as the framework writes events;
-    // null otherwise, for instance after an XML declaration, so that the document is read instead.
-    private static string ReadRootElementName(string xml)
+    // Reads the id from the start tag of the event. False when the tag is not as the framework
+    // writes it, or the id contains an entity: then an XML reader reads it instead.
+    private static bool TryReadId(string xml, out string id)
     {
-        int start = 0;
+        id = null;
+        if (!TryFindRootElementName(xml, out _, out int pos))
+            return false;
+
+        while (true)
+        {
+            while (pos < xml.Length && char.IsWhiteSpace(xml[pos]))
+                pos++;
+            if (pos == xml.Length)
+                return false;
+            if (xml[pos] == '>' || xml[pos] == '/')
+                return true; // no id
+
+            int equals = xml.IndexOf('=', pos);
+            if (equals < 0 || equals + 1 == xml.Length || char.IsWhiteSpace(xml[equals - 1]) || (xml[equals + 1] != '"' && xml[equals + 1] != '\''))
+                return false;
+            int start = equals + 2;
+            int end = xml.IndexOf(xml[equals + 1], start);
+            if (end < 0)
+                return false;
+
+            if (equals - pos == 2 && xml[pos] == 'i' && xml[pos + 1] == 'd')
+            {
+                id = xml.Substring(start, end - start);
+                return id.IndexOf('&') < 0;
+            }
+
+            pos = end + 1;
+        }
+    }
+
+    private static string ReadRootElementName(string xml) =>
+        TryFindRootElementName(xml, out int start, out int end) ? xml.Substring(start, end - start) : null;
+
+    // Finds the name of the root element when the event starts with it, as the framework writes events.
+    // False otherwise, for instance after an XML declaration, so that the document is read instead.
+    private static bool TryFindRootElementName(string xml, out int start, out int end)
+    {
+        start = end = 0;
         while (start < xml.Length && char.IsWhiteSpace(xml[start]))
             start++;
         if (start >= xml.Length || xml[start] != '<')
-            return null;
+            return false;
 
-        int end = ++start;
+        end = ++start;
         while (end < xml.Length && xml[end] != '>' && xml[end] != '/' && !char.IsWhiteSpace(xml[end]))
             end++;
-        if (end == start || end == xml.Length || xml[start] == '?' || xml[start] == '!')
-            return null;
-
-        return xml.Substring(start, end - start);
+        return end != start && end != xml.Length && xml[start] != '?' && xml[start] != '!';
     }
 }

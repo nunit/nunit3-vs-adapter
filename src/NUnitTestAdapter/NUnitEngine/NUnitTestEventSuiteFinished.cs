@@ -25,13 +25,13 @@ public class NUnitTestEventSuiteFinished : NUnitTestEvent, INUnitTestEventSuiteF
     {
         if (node.Name != "test-suite")
             throw new NUnitEventWrongTypeException($"Expected 'test-suite', got {node.Name}");
-        var failureNode = Node.SelectSingleNode("failure");
+        var failureNode = Node["failure"];
         if (failureNode != null)
         {
-            FailureMessage = failureNode.SelectSingleNode("message")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
-            StackTrace = failureNode.SelectSingleNode("stack-trace")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+            FailureMessage = failureNode["message"]?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+            StackTrace = failureNode["stack-trace"]?.InnerText.UnEscapeUnicodeColorCodesCharacters();
         }
-        ReasonMessage = Node.SelectSingleNode("reason/message")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+        ReasonMessage = Node["reason"]?["message"]?.InnerText.UnEscapeUnicodeColorCodesCharacters();
     }
 
     public string ReasonMessage { get; }

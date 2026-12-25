@@ -340,4 +340,61 @@ public class NUnitTestEventsTests
             var sut = new NUnitTestEventTestCase(testEvent: testCaseExplicitFixtureTime);
             Assert.DoesNotThrow(code: () => sut.StartTime());
         }
+
+    [Test]
+    public void ThatHeaderReadsTheIdOfTheNode()
+    {
+        string[] events =
+        [
+            StartSuite, testSuite, startTest, testCaseFailing, testCaseSucceeds, testSuiteFinished, testSuiteFinishedWithReason,
+            testCaseSucceedsWithOutputAndReason, testSuiteFinishedWithFailure, testSuiteFinishedWithFailureAndStackTrace,
+            testCaseSucceedsWithOutput, testCaseFails, testCaseFailsWithReason, testCaseExplicitFixtureTime
+        ];
+
+        Assert.Multiple(() =>
+        {
+            foreach (var report in events)
+            {
+                var expected = XmlHelper.CreateXmlNode(report).GetAttribute("id");
+                Assert.That(expected, Is.Not.Null.And.Not.Empty, report);
+                Assert.That(new NUnitTestEventHeader(report).Id, Is.EqualTo(expected), report);
+            }
+        });
+    }
+
+    [Test]
+    public void ThatReasonMessageIsRead()
+    {
+        Assert.That(new NUnitTestEventTestCase("<test-case id='1'><reason><message>R</message></reason></test-case>").ReasonMessage, Is.EqualTo("R"));
+
+        var suite = new NUnitTestEventSuiteFinished(
+            "<test-suite id='1'><failure><message>M</message><stack-trace>S</stack-trace></failure><reason><message>R</message></reason></test-suite>");
+        Assert.That(new[] { suite.ReasonMessage, suite.FailureMessage, suite.StackTrace }, Is.EqualTo(new[] { "R", "M", "S" }));
+    }
+
+    [Test]
+    public void ThatRepeatedChildElementsAreReadInOrder()
+    {
+        var sut = new NUnitTestEventTestCase(
+            "<test-case id='1' name='T' fullname='N.T' result='Failed'>" +
+            "<properties><property name='Category' value='A'/><property name='Category' value='B'/></properties>" +
+            "<failure><message>M</message><stack-trace>S</stack-trace></failure>" +
+            "<assertions><assertion result='Failed'><message>1</message><stack-trace>S1</stack-trace></assertion>" +
+            "<assertion result='Warning'><message>2</message></assertion>" +
+            "<assertion result='Failed'><message>3</message><stack-trace>S3</stack-trace></assertion></assertions>" +
+            "<attachments><attachment><filePath>a.txt</filePath><description>D</description></attachment>" +
+            "<attachment><filePath>b.txt</filePath></attachment><attachment><description>E</description></attachment></attachments>" +
+            "</test-case>");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.Properties.Select(p => p.Name + "=" + p.Value), Is.EqualTo(new[] { "Category=A", "Category=B" }));
+            Assert.That(sut.Failure.Message, Is.EqualTo("M"));
+            Assert.That(sut.Failure.Stacktrace, Is.EqualTo("S"));
+            Assert.That(sut.StackTrace, Is.EqualTo("1) S1\n2) S3\n"));
+            Assert.That(sut.NUnitAttachments.Select(a => a.FilePath + "|" + a.Description), Is.EqualTo(new[] { "a.txt|D", "b.txt|", "|E" }));
+            Assert.That(sut.HasReason, Is.False);
+            Assert.That(sut.Output, Is.Null);
+        });
+    }
 }
