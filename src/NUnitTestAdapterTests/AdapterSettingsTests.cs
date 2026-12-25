@@ -86,7 +86,7 @@ public class AdapterSettingsTests
             Assert.That(_settings.DesignMode, Is.False);
             Assert.That(_settings.UseTestOutputXml, Is.False);
             Assert.That(_settings.NewOutputXmlFileForEachRun, Is.False);
-            Assert.That(_settings.UseHierarchyProperty, Is.False);
+            Assert.That(_settings.UseHierarchyProperty, Is.True);
         });
     }
 
@@ -364,10 +364,10 @@ public class AdapterSettingsTests
     }
 
     [Test]
-    public void UseHierarchyPropertyCanBeSet()
+    public void UseHierarchyPropertyCanBeTurnedOff()
     {
-        _settings.Load("<RunSettings><NUnit><UseHierarchyProperty>true</UseHierarchyProperty></NUnit></RunSettings>");
-        Assert.That(_settings.UseHierarchyProperty);
+        _settings.Load("<RunSettings><NUnit><UseHierarchyProperty>false</UseHierarchyProperty></NUnit></RunSettings>");
+        Assert.That(_settings.UseHierarchyProperty, Is.False);
     }
 
     [Test]
