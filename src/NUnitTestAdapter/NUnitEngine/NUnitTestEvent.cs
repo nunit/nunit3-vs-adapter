@@ -125,7 +125,7 @@ public abstract class NUnitTestEvent(XmlNode node) : NUnitTestNode(node), INUnit
 
     public string MethodName => Node.GetAttribute("methodname");
     public string ClassName => Node.GetAttribute("classname");
-    public string Output => Node.SelectSingleNode("output")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+    public string Output => Node.FirstChildElement("output")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
 
 
     public CheckedTime StartTime()
@@ -160,10 +160,13 @@ public abstract class NUnitTestEvent(XmlNode node) : NUnitTestNode(node), INUnit
             if (nUnitAttachments != null)
                 return nUnitAttachments;
             nUnitAttachments = [];
-            foreach (XmlNode attachment in Node.SelectNodes("attachments/attachment"))
+            var attachments = Node.FirstChildElement("attachments");
+            if (attachments == null)
+                return nUnitAttachments;
+            foreach (var attachment in attachments.ChildElements("attachment"))
             {
-                var path = attachment.SelectSingleNode("filePath")?.InnerText ?? string.Empty;
-                var description = attachment.SelectSingleNode("description")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+                var path = attachment.FirstChildElement("filePath")?.InnerText ?? string.Empty;
+                var description = attachment.FirstChildElement("description")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
                 nUnitAttachments.Add(new NUnitAttachment(path, description));
             }
             return nUnitAttachments;

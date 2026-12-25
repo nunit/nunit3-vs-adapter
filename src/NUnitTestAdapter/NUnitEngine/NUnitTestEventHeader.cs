@@ -82,6 +82,9 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
             if (node != null)
                 return node.GetAttribute("id");
 
+            if (TryReadId(report, out string id))
+                return id;
+
             using var reader = new XmlTextReader(report, XmlNodeType.Document, null)
             {
                 DtdProcessing = DtdProcessing.Prohibit,
@@ -89,6 +92,44 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
             };
             reader.MoveToContent();
             return reader.GetAttribute("id");
+        }
+    }
+
+    // Reads the id from the start tag of the event. False when the tag is not as the framework
+    // writes it, or the id contains an entity: then an XML reader reads it instead.
+    private static bool TryReadId(string xml, out string id)
+    {
+        id = null;
+        int pos = xml.IndexOf('<') + 1;
+        if (pos == 0 || pos == xml.Length || xml[pos] == '?' || xml[pos] == '!')
+            return false;
+        while (pos < xml.Length && xml[pos] != '>' && xml[pos] != '/' && !char.IsWhiteSpace(xml[pos]))
+            pos++;
+
+        while (true)
+        {
+            while (pos < xml.Length && char.IsWhiteSpace(xml[pos]))
+                pos++;
+            if (pos == xml.Length)
+                return false;
+            if (xml[pos] == '>' || xml[pos] == '/')
+                return true; // no id
+
+            int equals = xml.IndexOf('=', pos);
+            if (equals < 0 || equals + 1 == xml.Length || char.IsWhiteSpace(xml[equals - 1]) || (xml[equals + 1] != '"' && xml[equals + 1] != '\''))
+                return false;
+            int start = equals + 2;
+            int end = xml.IndexOf(xml[equals + 1], start);
+            if (end < 0)
+                return false;
+
+            if (equals - pos == 2 && xml[pos] == 'i' && xml[pos + 1] == 'd')
+            {
+                id = xml.Substring(start, end - start);
+                return id.IndexOf('&') < 0;
+            }
+
+            pos = end + 1;
         }
     }
 

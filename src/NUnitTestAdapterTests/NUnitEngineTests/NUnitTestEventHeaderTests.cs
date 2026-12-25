@@ -52,6 +52,21 @@ public class NUnitTestEventHeaderTests
         Assert.That(sut.Id, Is.EqualTo("0-1139"));
     }
 
+    [TestCase("<start-test parentId='0-1138' id='0-1139' />", "0-1139")]
+    [TestCase("<test-case id=\"0-1139\"><properties id='9' /></test-case>", "0-1139")]
+    [TestCase("<test-suite type=\"id='7' > /\" id='0-1073'>\r\n</test-suite>", "0-1073")]
+    [TestCase("  \r\n<test-case\r\n\tid='0-1139'/>", "0-1139")]
+    [TestCase("<start-suite id = '0-1073' />", "0-1073")]
+    [TestCase("<start-suite id ='0-1073' />", "0-1073")]
+    [TestCase("<test-case id='a&amp;b' />", "a&b")]
+    [TestCase("<?xml version='1.0'?><!-- id='1' --><test-case id='0-1139' />", null)]
+    [TestCase("<test-output testid='0-1'><![CDATA[ id='3' ]]></test-output>", null)]
+    [TestCase("<start-run>text id='3'</start-run>", null)]
+    public void IdIsReadFromTheStartTag(string report, string id)
+    {
+        Assert.That(new NUnitTestEventHeader(report).Id, Is.EqualTo(id));
+    }
+
     [Test]
     public void NodeIsTheEventDocument()
     {

@@ -28,10 +28,10 @@ public abstract class NUnitTestNode : INUnitTestNode
     protected NUnitTestNode(XmlNode node)
     {
         Node = node;
-        var propertyNodes = Node.SelectNodes("properties/property");
-        if (propertyNodes != null)
+        var propertiesNode = Node.FirstChildElement("properties");
+        if (propertiesNode != null)
         {
-            foreach (XmlNode prop in propertyNodes)
+            foreach (var prop in propertiesNode.ChildElements("property"))
             {
                 properties.Add(new NUnitProperty(prop.GetAttribute("name"), prop.GetAttribute("value")));
             }

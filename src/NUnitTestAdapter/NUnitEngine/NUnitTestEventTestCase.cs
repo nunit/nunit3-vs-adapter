@@ -1,4 +1,5 @@
-﻿using System.Xml;
+﻿using System.Text;
+using System.Xml;
 
 namespace NUnit.VisualStudio.TestAdapter.NUnitEngine;
 
@@ -44,15 +45,15 @@ public class NUnitTestEventTestCase : NUnitTestEvent, INUnitTestEventTestCase
     {
             if (node.Name != "test-case")
                 throw new NUnitEventWrongTypeException($"Expected 'test-case', got {node.Name}");
-            var failureNode = Node.SelectSingleNode("failure");
+            var failureNode = Node.FirstChildElement("failure");
             if (failureNode != null)
             {
                 Failure = new NUnitFailure(
-                    failureNode.SelectSingleNode("message")?.InnerText.UnEscapeUnicodeColorCodesCharacters(),
-                    failureNode.SelectSingleNode("stack-trace")?.InnerText.UnEscapeUnicodeColorCodesCharacters());
+                    failureNode.FirstChildElement("message")?.InnerText.UnEscapeUnicodeColorCodesCharacters(),
+                    failureNode.FirstChildElement("stack-trace")?.InnerText.UnEscapeUnicodeColorCodesCharacters());
             }
 
-            ReasonMessage = Node.SelectSingleNode("reason/message")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+            ReasonMessage = Node.FirstChildElement("reason")?.FirstChildElement("message")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
         }
     public string ReasonMessage { get; }
 
@@ -69,15 +70,23 @@ public class NUnitTestEventTestCase : NUnitTestEvent, INUnitTestEventTestCase
     {
         get
         {
-                string stackTrace = string.Empty;
+                var assertions = Node.FirstChildElement("assertions");
+                if (assertions == null)
+                    return string.Empty;
+
+                var stackTrace = new StringBuilder();
                 int i = 1;
-                foreach (XmlNode assertionStacktraceNode in Node.SelectNodes("assertions/assertion/stack-trace"))
+                foreach (var assertion in assertions.ChildElements("assertion"))
                 {
-                    stackTrace += $"{i++}) " + assertionStacktraceNode.InnerText.UnEscapeUnicodeColorCodesCharacters();
-                    stackTrace += "\n";
+                    foreach (var assertionStacktraceNode in assertion.ChildElements("stack-trace"))
+                    {
+                        stackTrace.Append(i++).Append(") ")
+                            .Append(assertionStacktraceNode.InnerText.UnEscapeUnicodeColorCodesCharacters())
+                            .Append('\n');
+                    }
                 }
 
-                return stackTrace;
+                return stackTrace.ToString();
             }
     }
 }

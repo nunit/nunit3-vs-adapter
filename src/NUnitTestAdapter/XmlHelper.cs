@@ -22,6 +22,7 @@
 // ***********************************************************************
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Xml;
 
@@ -117,6 +118,33 @@ public static class XmlHelper
             childNode.AppendChild(node.OwnerDocument.CreateCDataSection(data));
             return childNode;
         }
+
+    /// <summary>
+    /// The first child element with the name, or null. Test events have no namespaces, so this finds
+    /// what SelectSingleNode(name) does, without an XPath query that is parsed anew each time.
+    /// </summary>
+    internal static XmlNode FirstChildElement(this XmlNode node, string name)
+    {
+        for (var child = node.FirstChild; child != null; child = child.NextSibling)
+        {
+            if (child.NodeType == XmlNodeType.Element && child.Name == name)
+                return child;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The child elements with the name, in document order.
+    /// </summary>
+    internal static IEnumerable<XmlNode> ChildElements(this XmlNode node, string name)
+    {
+        for (var child = node.FirstChild; child != null; child = child.NextSibling)
+        {
+            if (child.NodeType == XmlNodeType.Element && child.Name == name)
+                yield return child;
+        }
+    }
 
     #region Safe Attribute Access
 
