@@ -28,7 +28,7 @@ public abstract class NUnitTestNode : INUnitTestNode
     protected NUnitTestNode(XmlNode node)
     {
         Node = node;
-        var propertiesNode = Node.FirstChildElement("properties");
+        var propertiesNode = Node["properties"];
         if (propertiesNode != null)
         {
             foreach (var prop in propertiesNode.ChildElements("property"))

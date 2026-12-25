@@ -100,11 +100,8 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
     private static bool TryReadId(string xml, out string id)
     {
         id = null;
-        int pos = xml.IndexOf('<') + 1;
-        if (pos == 0 || pos == xml.Length || xml[pos] == '?' || xml[pos] == '!')
+        if (!TryFindRootElementName(xml, out _, out int pos))
             return false;
-        while (pos < xml.Length && xml[pos] != '>' && xml[pos] != '/' && !char.IsWhiteSpace(xml[pos]))
-            pos++;
 
         while (true)
         {
@@ -133,22 +130,22 @@ public class NUnitTestEventHeader : INUnitTestEventForXml
         }
     }
 
-    // The name of the root element when the event starts with it, as the framework writes events;
-    // null otherwise, for instance after an XML declaration, so that the document is read instead.
-    private static string ReadRootElementName(string xml)
+    private static string ReadRootElementName(string xml) =>
+        TryFindRootElementName(xml, out int start, out int end) ? xml.Substring(start, end - start) : null;
+
+    // Finds the name of the root element when the event starts with it, as the framework writes events.
+    // False otherwise, for instance after an XML declaration, so that the document is read instead.
+    private static bool TryFindRootElementName(string xml, out int start, out int end)
     {
-        int start = 0;
+        start = end = 0;
         while (start < xml.Length && char.IsWhiteSpace(xml[start]))
             start++;
         if (start >= xml.Length || xml[start] != '<')
-            return null;
+            return false;
 
-        int end = ++start;
+        end = ++start;
         while (end < xml.Length && xml[end] != '>' && xml[end] != '/' && !char.IsWhiteSpace(xml[end]))
             end++;
-        if (end == start || end == xml.Length || xml[start] == '?' || xml[start] == '!')
-            return null;
-
-        return xml.Substring(start, end - start);
+        return end != start && end != xml.Length && xml[start] != '?' && xml[start] != '!';
     }
 }

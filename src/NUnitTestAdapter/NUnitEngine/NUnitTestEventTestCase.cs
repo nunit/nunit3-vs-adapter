@@ -45,15 +45,15 @@ public class NUnitTestEventTestCase : NUnitTestEvent, INUnitTestEventTestCase
     {
             if (node.Name != "test-case")
                 throw new NUnitEventWrongTypeException($"Expected 'test-case', got {node.Name}");
-            var failureNode = Node.FirstChildElement("failure");
+            var failureNode = Node["failure"];
             if (failureNode != null)
             {
                 Failure = new NUnitFailure(
-                    failureNode.FirstChildElement("message")?.InnerText.UnEscapeUnicodeColorCodesCharacters(),
-                    failureNode.FirstChildElement("stack-trace")?.InnerText.UnEscapeUnicodeColorCodesCharacters());
+                    failureNode["message"]?.InnerText.UnEscapeUnicodeColorCodesCharacters(),
+                    failureNode["stack-trace"]?.InnerText.UnEscapeUnicodeColorCodesCharacters());
             }
 
-            ReasonMessage = Node.FirstChildElement("reason")?.FirstChildElement("message")?.InnerText.UnEscapeUnicodeColorCodesCharacters();
+            ReasonMessage = Node["reason"]?["message"]?.InnerText.UnEscapeUnicodeColorCodesCharacters();
         }
     public string ReasonMessage { get; }
 
@@ -70,7 +70,7 @@ public class NUnitTestEventTestCase : NUnitTestEvent, INUnitTestEventTestCase
     {
         get
         {
-                var assertions = Node.FirstChildElement("assertions");
+                var assertions = Node["assertions"];
                 if (assertions == null)
                     return string.Empty;
 
