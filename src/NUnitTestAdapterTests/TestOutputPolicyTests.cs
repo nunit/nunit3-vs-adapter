@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.VisualStudio.TestPlatform.ObjectModel;
 using Microsoft.VisualStudio.TestPlatform.ObjectModel.Logging;
 using NUnit.Framework;
@@ -118,6 +119,76 @@ public class TestOutputPolicyTests
         Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo(
             "   at MyTests.<TestAsync>d__0.MoveNext() in Tests.cs:line 12" + Environment.NewLine +
             "   at App.CustomEnumerator.MoveNext() in CustomEnumerator.cs:line 42"));
+    }
+
+    /// <summary>
+    /// Issue 1577. The frames NUnit uses to invoke the test say nothing about the user's code.
+    /// </summary>
+    [Test]
+    public void FilterRemovesReflectionInvokeFrames()
+    {
+        const string trace = """
+               at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+               at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+            """;
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo("   at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12"));
+    }
+
+    [Test]
+    public void FilterRemovesReflectionInvokeFramesOnNetFramework()
+    {
+        const string trace = """
+               at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Object[] arguments, Signature sig, Boolean constructor)
+               at System.Reflection.RuntimeMethodInfo.UnsafeInvokeInternal(Object obj, Object[] parameters, Object[] arguments)
+               at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+            """;
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo("   at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12"));
+    }
+
+    [Test]
+    public void FilterKeepsReflectionFramesFromTheTestsOwnCalls()
+    {
+        const string trace = """
+               at App.Plugin..ctor() in Plugin.cs:line 8
+               at System.Reflection.RuntimeConstructorInfo.Invoke(BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+               at System.Activator.CreateInstance(Type type, Boolean nonPublic, Boolean wrapExceptions)
+               at MyTests.PluginLoads() in Tests.cs:line 20
+            """;
+        var expected = trace.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FilterKeepsInvokeFramesFromTheTestsOwnInvokeCall()
+    {
+        const string trace = """
+               at App.Plugin.Run(Int32 count) in Plugin.cs:line 8
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+               at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+               at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+               at MyTests.PluginRuns() in Tests.cs:line 20
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+               at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+            """;
+        var lines = trace.Replace("\r\n", "\n").Split('\n');
+        var expected = string.Join(Environment.NewLine, lines.Take(5));
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FilterRemovesInvokeFramesAtTheEndOfEachNumberedTrace()
+    {
+        const string trace = """
+               at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12
+               at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+            1)    at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12
+               at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+            """;
+        Assert.That(StackTraceFilter.Apply(trace), Is.EqualTo(
+            "   at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12" + Environment.NewLine +
+            "1)    at MyTests.ThatClientIdIsDifferent() in Tests.cs:line 12"));
     }
 
     [TestCase("Full", false, "trace")]

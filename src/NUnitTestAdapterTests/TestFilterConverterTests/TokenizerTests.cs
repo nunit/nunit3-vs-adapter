@@ -47,10 +47,10 @@ public class TokenizerTests
     [Test]
     public void WordsInUnicode()
     {
-        var tokenizer = new Tokenizer("method = Здравствуйте");
+        var tokenizer = new Tokenizer("method = Слава Україні");
         Assert.That(tokenizer.NextToken(), Is.EqualTo(new Token(TokenKind.Word, "method")));
         Assert.That(tokenizer.NextToken(), Is.EqualTo(new Token(TokenKind.Symbol, "=")));
-        Assert.That(tokenizer.NextToken(), Is.EqualTo(new Token(TokenKind.Word, "Здравствуйте")));
+        Assert.That(tokenizer.NextToken(), Is.EqualTo(new Token(TokenKind.Word, "Слава Україні")));
         Assert.That(tokenizer.NextToken(), Is.EqualTo(new Token(TokenKind.Eof)));
     }
 
