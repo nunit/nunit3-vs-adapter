@@ -667,8 +667,9 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
                 if (Settings.UseHierarchyProperty)
                 {
                     // Make the same choice as discovery, which sees the whole assembly (issue 1529).
-                    var allTests = NUnitEngineAdapter.Explore().TestCases().Cast<XmlNode>();
-                    ManagedNames.RemoveShared(discovery.LoadedTestCases, ManagedNames.FindShared(assemblyPath, allTests));
+                    // Without a filter the first explore already holds the whole assembly.
+                    var allTests = filter is null || filter.IsEmpty() ? discoveryResults : NUnitEngineAdapter.Explore();
+                    ManagedNames.RemoveShared(discovery.LoadedTestCases, ManagedNames.FindShared(assemblyPath, allTests.TestCases().Cast<XmlNode>()));
                 }
 
                 if (_cancelled)
