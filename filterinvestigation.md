@@ -65,35 +65,12 @@ if (!Settings.SkipExecutionWhenNoTests || discovery.AllTestCases.Any())
 
 Uses `discovery.AllTestCases`.
 
-### 3 — Filter rebuild inside `CheckFilter` (Execution base class)
+### 3 — Filter check inside `CheckFilter` (Execution base class)
 
-This is the most significant use. After `VsTestExecution.Run` (or `IdeExecution`) is entered, the filter is
-passed through `CheckFilterInCurrentMode` → `CheckFilter`:
-
-```csharp
-// Execution.cs:94
-protected TestFilter CheckFilter(TestFilter testFilter, IDiscoveryConverter discovery)
-{
-    if (discovery.NoOfLoadedTestCasesAboveLimit && !testFilter.IsCategoryFilter())
-        return TestFilter.Empty;           // too many — run all
-
-    if (discovery.NoOfLoadedTestCases == 0)
-        return testFilter;                 // nothing found — keep original
-
-    if (testFilter.IsCategoryFilter() || testFilter.IsPartitionFilter())
-        return testFilter;                 // pass through unchanged
-
-    // For everything else: REBUILD the filter from discovered test cases
-    var filterBuilder = CreateTestFilterBuilder();
-    if (discovery.HasExplicitTests && Settings.ExplicitMode == ExplicitModeEnum.None)
-        return filterBuilder.FilterByList(discovery.GetLoadedNonExplicitTestCases());
-    return filterBuilder.FilterByList(discovery.LoadedTestCases);
-}
-```
-
-For a plain FQN filter: `Explore(filter)` discovers only the 1 matching test, so `discovery.LoadedTestCases`
-contains just that 1 test. `CheckFilter` discards the original filter string and rebuilds it as a list-based
-filter from those 1 discovered test case.
+After `VsTestExecution.Run` (or `IdeExecution`) is entered, the filter is passed through
+`CheckFilterInCurrentMode` → `CheckFilter`. It keeps the filter that `Explore` used, because the engine selects
+the same tests with it again. The exception is a selection with explicit tests: a filter that matches an explicit
+test by name also runs it. Then `CheckFilter` selects the tests to run by id, from the discovery result.
 
 ### 4 — VsTestExecution: filter rebuild from loaded test cases (non-NUnit-filter path)
 
@@ -124,30 +101,28 @@ discovery, the adapter cannot match engine results to VS test IDs.
 
 ---
 
-## Q2 addendum: Is the filter always rebuilt as `FilterByList`?
+## Q2 addendum: Is the filter rebuilt?
 
-No. `CheckFilter` (called from `CheckFilterInCurrentMode` in both execution modes) has three distinct branches
-based on what the filter XML contains. The detection is a plain text search on `filter.Text`
-(`src/NUnitTestAdapter/NUnitEngine/Extensions.cs:43`):
-
-```csharp
-public static bool IsCategoryFilter(this TestFilter filter) =>
-    filter != TestFilter.Empty && filter.Text.Contains("<cat>");
-
-public static bool IsPartitionFilter(this TestFilter filter) =>
-    filter != TestFilter.Empty && filter.Text.Contains("<partition>");
-```
-
-### The three branches
+Only when it selects explicit tests. `CheckFilter` (called from `CheckFilterInCurrentMode` in both execution modes)
+looks at the filter XML with a plain text search on `filter.Text` (`IsCategoryFilter` and `IsPartitionFilter` in
+`src/NUnitTestAdapter/NUnitEngine/Extensions.cs`), and at the explicit tests in the discovery:
 
 ```
 CheckFilter(filter, discovery)
-  ├─ IsCategoryFilter  → pass through unchanged
+  ├─ no loaded test cases → pass through unchanged
+  ├─ IsCategoryFilter     → pass through unchanged
   │    EXCEPT: may AND in explicit-exclusion clause
   │    based on discovery.HasExplicitTests / IsExplicitRun
-  ├─ IsPartitionFilter → pass through, always unchanged
-  └─ everything else   → REBUILD as FilterByList(discovery.LoadedTestCases)
+  ├─ IsPartitionFilter    → pass through, always unchanged
+  ├─ no explicit tests    → pass through unchanged
+  └─ explicit tests       → <or><id>…</id>…</or> of the tests to run
+       all explicit       → all of them, or with ExplicitMode=None
+                            the filter AND the explicit-exclusion clause
+       mixed              → the tests that are not explicit
 ```
+
+The ids are valid because `Explore` and `Run` use the same runner. They also keep an explicit test apart from
+another test with the same full name.
 
 ### Category filter (`dotnet test --filter "TestCategory=Smoke"`)
 
@@ -163,24 +138,17 @@ Same: passes through unchanged always. Discovery is not consulted at all.
 
 ### FQN / name / property filter
 
-No `<cat>` or `<partition>` in the XML → falls to the else branch → **always rebuilt** as
-`FilterByList(discovery.LoadedTestCases)`. This is the only case where discovery is essential to the final
-filter.
-
-`discovery.LoadedTestCases` is populated by `DiscoveryConverter.Convert(discoveryResults, assemblyPath)`
-(NUnit3TestExecutor.cs:646), where `discoveryResults` is the XML returned by `NUnitEngineAdapter.Explore(filter)`
-at line 632 — the pre-execution discovery call. So the filter going into `engine.Run` is not the original
-parsed VS expression. It is a fresh `<or><test>…` list built from the test cases the engine actually found
-during pre-execution discovery.
+No `<cat>` or `<partition>` in the XML → passes through unchanged, unless the discovery has explicit tests (see
+above).
 
 ### Implication for discovery
 
-| Filter type       | Discovery essential for filter? | Filter rebuilt from LoadedTestCases? |
-| ----------------- | :-----------------------------: | :----------------------------------: |
-| Empty (run all)   | No                              | No                                   |
-| Category (`<cat>`)| Minor (explicit-exclusion only) | No                                   |
-| Partition         | No                              | No                                   |
-| FQN / name / prop | **Yes**                         | **Yes**                              |
+| Filter type       | Discovery used for the filter?  |
+| ----------------- | :-----------------------------: |
+| Empty (run all)   | No                              |
+| Category (`<cat>`)| Explicit-exclusion only         |
+| Partition         | No                              |
+| FQN / name / prop | Only with explicit tests        |
 
 ---
 
@@ -247,22 +215,9 @@ Calls `ConvertVsTestFilterToNUnitFilter(vsTestFilter)` again → same XML as ste
 
 **Step 4 — `VsTestExecution.CheckFilterInCurrentMode` → `CheckFilter`:**
 
-Filter is not Empty → `CheckFilter` is called. Filter is not a category or partition filter.
-`discovery.LoadedTestCases = [Test1]` → calls `FilterByList([Test1])`:
+Filter is not Empty → `CheckFilter` is called. `Test1` is not explicit, so the filter is kept.
 
-```xml
-<filter>
-  <test>MyNs.MyFixture.Test1</test>
-</filter>
-```
-
-(The explicit exclusion clause is gone; the filter is rebuilt purely from discovered test cases.)
-
-**Filter sent to `engine.Run`:**
-
-```xml
-<filter><test>MyNs.MyFixture.Test1</test></filter>
-```
+**Filter sent to `engine.Run`:** the same as in step 1.
 
 ### Scenario C: IDE run — no filter (TestCase overload, all 3 tests)
 
@@ -276,8 +231,7 @@ VS Test Explorer passes all 3 discovered test cases. The adapter never receives 
 1. `FilterByList(assemblyGroup)` with 3 test cases → `<filter><or><test>T1</test><test>T2</test><test>T3</test></or></filter>`
 2. `Explore` is called with that filter → discovers all 3 tests
 3. `IdeExecution.CheckFilterInCurrentMode` → `CheckFilter(filter, discovery)`:
-   - `discovery.LoadedTestCases = [T1, T2, T3]`
-   - Rebuilds via `FilterByList([T1, T2, T3])` → same OR list (no change)
+   - No explicit tests → the filter is kept
 
 **Filter sent to `engine.Run`:**
 
@@ -285,8 +239,8 @@ VS Test Explorer passes all 3 discovered test cases. The adapter never receives 
 <filter><or><test>T1</test><test>T2</test><test>T3</test></or></filter>
 ```
 
-If the number of test cases exceeds `AssemblySelectLimit` (default 2000):
-- `CheckFilter` → `discovery.NoOfLoadedTestCasesAboveLimit=true` → returns `TestFilter.Empty` (run all)
+If the number of test cases exceeds `AssemblySelectLimit` (default 2000), `FilterByList` returns
+`TestFilter.Empty` (run all).
 
 ### Scenario D: IDE run — with filter (TestCase overload, subset)
 
@@ -301,7 +255,7 @@ the matching test cases to the adapter. In this example, the user selects Test1 
 1. Adapter receives `[Test1]` — no filter expression is provided.
 2. `FilterByList([Test1])` → `<filter><test>T1</test></filter>`
 3. `Explore` with that filter → `discovery.LoadedTestCases = [T1]`
-4. `CheckFilter` → `FilterByList([T1])` → same single-test filter
+4. `CheckFilter` → no explicit tests → the filter is kept
 
 **Filter sent to `engine.Run`:**
 
@@ -395,7 +349,7 @@ RunTests(sources or testCases)
                  │     may rebuild filter from discovery.LoadedTestCases
                  ├─ CheckFilterInCurrentMode(filter, discovery)
                  │     → CheckFilter(filter, discovery)
-                 │         may rebuild filter as FilterByList(discovery.LoadedTestCases)
+                 │         selects the tests by id when there are explicit ones
                  ├─ CreateConverter(discovery)          ← event mapping from discovery
                  └─ NUnitEngineAdapter.Run(listener, filter)   ← ACTUAL ENGINE CALL
                       └─ Runner.Run(listener, filter)
@@ -502,7 +456,7 @@ Explore               → Debug("Explore", "starting")
                         → populates LoadedTestCases
 
 CheckFilterInCurrentMode  → CheckFilter(filter, discovery)
-                            may rebuild filter from LoadedTestCases
+                            selects the tests by id when there are explicit ones
 
 Execution             → Debug("Execution", "starting")
                         LogToDump("AboutToCallEngineRun")                   → flush

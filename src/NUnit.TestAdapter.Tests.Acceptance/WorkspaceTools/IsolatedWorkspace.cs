@@ -31,6 +31,11 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
     /// </summary>
     public bool DesignMode { get; set; } = false;
 
+    /// <summary>
+    /// Sets NUnit.AssemblySelectLimit for dotnet test, null leaves the default.
+    /// </summary>
+    public int? AssemblySelectLimit { get; set; }
+
     public string Directory => directoryMutex.DirectoryPath;
 
     public void Dispose() => directoryMutex.Dispose();
@@ -111,6 +116,14 @@ public sealed partial class IsolatedWorkspace(DirectoryMutex directoryMutex, Too
                 dotnettest.Add("--");
             hasPrefix = true;
             dotnettest.Add($"NUnit.ExplicitMode={ExplicitMode}");
+        }
+
+        if (AssemblySelectLimit.HasValue)
+        {
+            if (!hasPrefix)
+                dotnettest.Add("--");
+            hasPrefix = true;
+            dotnettest.Add($"NUnit.AssemblySelectLimit={AssemblySelectLimit}");
         }
 
         if (StopOnError)

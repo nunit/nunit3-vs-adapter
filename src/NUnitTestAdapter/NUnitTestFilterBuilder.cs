@@ -159,6 +159,13 @@ public class NUnitTestFilterBuilder(ITestFilterService filterService, IAdapterSe
     }
 
     /// <summary>
+    /// A filter for these tests by id. The ids are valid only for the runner that explored the tests.
+    /// Unlike a full name, an id selects a single test, and the framework finds it with a lookup.
+    /// </summary>
+    public static TestFilter FilterByIds(IEnumerable<NUnitDiscoveryTestCase> testCases) =>
+        new($"<filter><or>{string.Concat(testCases.Select(t => $"<id>{t.Id}</id>"))}</or></filter>");
+
+    /// <summary>
     /// A filter for these test full names. A name with a character NUnit writes as \uXXXX needs a
     /// regular expression (see <see cref="TestNameFilter"/>); otherwise the engine builds it.
     /// </summary>
