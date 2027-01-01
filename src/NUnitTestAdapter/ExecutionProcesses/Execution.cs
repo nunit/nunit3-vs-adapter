@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 
 using NUnit.Engine;
 using NUnit.VisualStudio.TestAdapter.Dump;
@@ -96,12 +97,6 @@ public abstract class Execution(IExecutionContext ctx)
 
     protected TestFilter CheckFilter(TestFilter testFilter, IDiscoveryConverter discovery)
     {
-        if (discovery.NoOfLoadedTestCasesAboveLimit && !testFilter.IsCategoryFilter())
-        {
-            TestLog.Debug("Setting filter to empty due to number of testcases");
-            var filter = TestFilter.Empty;
-            return filter;
-        }
         if (discovery.NoOfLoadedTestCases == 0)
             return testFilter;
         if (testFilter.IsCategoryFilter())
@@ -127,11 +122,18 @@ public abstract class Execution(IExecutionContext ctx)
         {
             return testFilter;
         }
-        var filterBuilder = CreateTestFilterBuilder();
-        if (discovery.HasExplicitTests && Settings.ExplicitMode == ExplicitModeEnum.None)
-        {
-            return filterBuilder.FilterByList(discovery.GetLoadedNonExplicitTestCases());
-        }
-        return filterBuilder.FilterByList(discovery.LoadedTestCases);
+
+        // The engine selects the same tests again with the filter that Explore used, so it needs no list of tests.
+        if (!discovery.HasExplicitTests)
+            return testFilter;
+
+        // A filter that matches an explicit test by name also runs it, so select the tests to run one by one.
+        bool runExplicit = discovery.IsExplicitRun && Settings.ExplicitMode != ExplicitModeEnum.None;
+        var testCases = (runExplicit ? discovery.AllTestCases : discovery.RunnableTestCases).ToList();
+
+        // An empty list would select the whole assembly.
+        return testCases.Count == 0
+            ? new TestFilterCombiner(testFilter, new TestFilter(ExcludeExplicitTests)).GetFilter()
+            : NUnitTestFilterBuilder.FilterByIds(testCases);
     }
 }

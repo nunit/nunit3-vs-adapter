@@ -38,6 +38,11 @@ namespace NUnit.VisualStudio.TestAdapter.NUnitEngine;
 public interface IDiscoveryConverter
 {
     IEnumerable<NUnitDiscoveryTestCase> AllTestCases { get; }
+
+    /// <summary>
+    /// All test cases except the explicit ones.
+    /// </summary>
+    IEnumerable<NUnitDiscoveryTestCase> RunnableTestCases { get; }
     bool IsExplicitRun { get; }
     IList<TestCase> LoadedTestCases { get; }
     int NoOfLoadedTestCases { get; }
@@ -47,16 +52,9 @@ public interface IDiscoveryConverter
     /// </summary>
     bool IsDiscoveryMethodCurrent { get; }
 
-    bool NoOfLoadedTestCasesAboveLimit { get; }
     int NoOfExplicitTestCases { get; }
     bool HasExplicitTests { get; }
     IEnumerable<TestCase> GetExplicitTestCases(IEnumerable<TestCase> filteredTestCases);
-
-    /// <summary>
-    /// Returns loaded tests that are not explicit.
-    /// Effectively: LoadedTestCases minus explicit tests.
-    /// </summary>
-    IEnumerable<TestCase> GetLoadedNonExplicitTestCases();
 }
 
 public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) : IDiscoveryConverter
@@ -100,6 +98,8 @@ public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) :
 
     public IEnumerable<NUnitDiscoveryTestCase> AllTestCases => CurrentTestAssembly.AllTestCases;
 
+    public IEnumerable<NUnitDiscoveryTestCase> RunnableTestCases => CurrentTestAssembly.RunnableTestCases;
+
     public bool IsExplicitRun => CurrentTestAssembly?.IsExplicit ?? false;
 
     public int NoOfExplicitTestCases => CurrentTestAssembly.NoOfExplicitTestCases;
@@ -116,7 +116,6 @@ public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) :
     private IAdapterSettings Settings { get; } = settings;
     private ITestLogger TestLog { get; } = logger;
 
-    public bool NoOfLoadedTestCasesAboveLimit => NoOfLoadedTestCases > Settings.AssemblySelectLimit;
     public IEnumerable<TestCase> GetExplicitTestCases(IEnumerable<TestCase> filteredTestCases)
     {
         var explicitCases = new List<TestCase>();
@@ -135,31 +134,6 @@ public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) :
         }
         return explicitCases;
     }
-
-    /// <summary>
-    /// Returns loaded tests that are not explicit by subtracting explicit tests from the loaded set.
-    /// </summary>
-    public IEnumerable<TestCase> GetLoadedNonExplicitTestCases()
-    {
-        if (LoadedTestCases == null || LoadedTestCases.Count == 0)
-            return [];
-
-        IEnumerable<TestCase> explicitCases;
-        // Try using NUnit discovery information when available
-        if (TestRun != null && CurrentTestAssembly != null && AllTestCases != null)
-        {
-            explicitCases = GetExplicitTestCases(LoadedTestCases);
-        }
-        else
-        {
-            // Fallback: detect explicit via trait if discovery model is not available (e.g., Legacy)
-            explicitCases = LoadedTestCases.Where(tc => tc.Traits.Any(t => t.Name == "Explicit"));
-        }
-
-        var explicitSet = new HashSet<string>(explicitCases.Select(tc => tc.FullyQualifiedName));
-        return LoadedTestCases.Where(tc => !explicitSet.Contains(tc.FullyQualifiedName));
-    }
-
 
     public IList<TestCase> Convert(NUnitResults discoveryResults, string assemblyPath)
     {
@@ -190,7 +164,7 @@ public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) :
         {
             converter = new TestConverter(TestLog, AssemblyPath, Settings, this);
             var isExplicit = TestRun.IsExplicit;
-            var testCases = RunnableTestCases(isExplicit);
+            var testCases = isExplicit ? AllTestCases : RunnableTestCases;
             foreach (var testNode in testCases)
                 loadedTestCases.Add(converter.ConvertTestCase(testNode));
             var msg = isExplicit ? "Explicit run" : "Non-Explicit run";
@@ -200,11 +174,6 @@ public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) :
 
         timing.LogTime("Converting test cases ");
         return loadedTestCases;
-
-        IEnumerable<NUnitDiscoveryTestCase> RunnableTestCases(bool isExplicit) =>
-            isExplicit
-                ? TestRun.TestAssembly.AllTestCases
-                : TestRun.TestAssembly.RunnableTestCases;
     }
 
     public NUnitDiscoveryTestRun ConvertXml(NUnitResults discovery)
