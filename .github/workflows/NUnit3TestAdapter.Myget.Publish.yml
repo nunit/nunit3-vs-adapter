@@ -16,6 +16,9 @@ jobs:
   build-windows:
     name: Windows Build
     runs-on: windows-latest
+    outputs:
+      adapter-version: ${{ steps.package-identity.outputs.version }}
+      adapter-sha256: ${{ steps.package-identity.outputs.sha256 }}
 
     steps:
     - name: ⤵Checkout Source
@@ -42,5 +45,43 @@ jobs:
       run: |
           foreach($file in (Get-ChildItem package -Recurse -Include *.nupkg)) {
               dotnet nuget push $file --api-key "${{ secrets.PUBLISHMYGET }}" --source https://www.myget.org/F/nunit/api/v3/index.json --skip-duplicate
+              if ($LASTEXITCODE -ne 0) { throw "MyGet publication failed." }
           }
 
+    - name: Record exact adapter package identity
+      if: github.ref == 'refs/heads/main' && vars.NUNIT_COMPATIBILITY_ENABLED == 'true'
+      id: package-identity
+      run: |
+          $packages = @(Get-ChildItem package -Recurse -Filter 'NUnit3TestAdapter.*.nupkg')
+          if ($packages.Count -ne 1) { throw "Expected exactly one adapter package." }
+          $package = $packages[0]
+          $version = $package.Name -replace '^NUnit3TestAdapter\.', '' -replace '\.nupkg$', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$') { throw "Invalid adapter package version." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "sha256=$((Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+  notify-compatibility:
+    if: github.ref == 'refs/heads/main' && vars.NUNIT_COMPATIBILITY_ENABLED == 'true'
+    needs: build-windows
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Obtain narrowly scoped compatibility App token
+        id: app-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.NUNIT_COMPATIBILITY_APP_ID }}
+          private-key: ${{ secrets.NUNIT_COMPATIBILITY_APP_PRIVATE_KEY }}
+          owner: nunit
+          repositories: NUnit.Tools.AdapterCompatibility
+          permission-actions: write
+      - name: Dispatch exact published adapter build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ADAPTER_VERSION: ${{ needs.build-windows.outputs.adapter-version }}
+          ADAPTER_SHA256: ${{ needs.build-windows.outputs.adapter-sha256 }}
+        run: |
+          gh workflow run compatibility.yml --repo nunit/NUnit.Tools.AdapterCompatibility --ref main \
+            -f adapter_version="$ADAPTER_VERSION" -f adapter_sha256="$ADAPTER_SHA256" \
+            -f adapter_commit="$GITHUB_SHA" -f adapter_run_id="$GITHUB_RUN_ID"
