@@ -74,7 +74,6 @@ public enum RunType
 {
     Unknown,
     CommandLineLegacy,
-    CommandLineCurrentVSTest,
     CommandLineCurrentNUnit,
     Ide
 }
@@ -321,9 +320,7 @@ public sealed class NUnit3TestExecutor : NUnitTestAdapter, ITestExecutor, IDispo
         var runType = !Settings.DesignMode
             ? Settings.DiscoveryMethod == DiscoveryMethod.Legacy
                 ? RunType.CommandLineLegacy
-                : Settings.UseNUnitFilter
-                    ? RunType.CommandLineCurrentNUnit
-                    : RunType.CommandLineCurrentVSTest
+                : RunType.CommandLineCurrentNUnit
             : RunType.Ide;
         TestLog.Debug($"Runtype: {runType}");
         return runType;

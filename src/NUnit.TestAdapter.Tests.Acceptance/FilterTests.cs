@@ -46,9 +46,10 @@ public sealed class FilterTests : CsProjAcceptanceTests
     [TestCase("FullyQualifiedName=Filter.Tests.Foo", 1, 1)]
     [TestCase("FullyQualifiedName!=Filter.Tests.Foo", 1, 1)]
     [TestCase("TestCategory!=AllGroup", 0, 0)]
+    [TestCase("TestCategory=BarGroup", 1, 1)]
+    [TestCase("FullyQualifiedName~Filter.Tests.Foo", 1, 1)]
+    [TestCase("FullyQualifiedName~Foo", 1, 1)]
     // [TestCase(@"TestThatDontExistHere", 0, 0)]
-    // [TestCase(@"FullyQualifiedName~Filter.Tests.Foo", 1, 1)]
-    // [TestCase(@"FullyQualifiedName~Foo", 1, 1)]
     public void Filter_DotNetTest(string filter, int executed, int total)
     {
         var workspace = Build();

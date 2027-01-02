@@ -49,16 +49,6 @@ public class NUnitTestFilterBuilder(ITestFilterService filterService, IAdapterSe
     }
 
 
-    public TestFilter ConvertVsTestFilterToNUnitFilter(IVsTestFilter vsFilter, IDiscoveryConverter discovery)
-    {
-        if (settings.DiscoveryMethod == DiscoveryMethod.Legacy)
-            return ConvertMsFilterToNUnitFilter(vsFilter, discovery.LoadedTestCases);
-        if (!settings.UseNUnitFilter)
-            return ConvertMsFilterToNUnitFilter(vsFilter, discovery);
-        var result = ConvertVsTestFilterToNUnitFilter(vsFilter);
-        return result ?? ConvertMsFilterToNUnitFilter(vsFilter, discovery);
-    }
-
     /// <summary>
     /// Used when running from command line, mode Non-Ide,  e.g. 'dotnet test --filter xxxxx'.  Reads the MSTestCaseFilterExpression.
     /// </summary>
@@ -112,17 +102,6 @@ public class NUnitTestFilterBuilder(ITestFilterService filterService, IAdapterSe
     }
 
 
-
-    public TestFilter ConvertMsFilterToNUnitFilter(IVsTestFilter vsFilter, IDiscoveryConverter discovery)
-    {
-        var filteredTestCases = vsFilter.CheckFilter(discovery.LoadedTestCases).ToList();
-        var explicitCases = discovery.GetExplicitTestCases(filteredTestCases).ToList();
-        bool isExplicit = filteredTestCases.Count == explicitCases.Count && settings.ExplicitMode != ExplicitModeEnum.None;
-        var tcs = isExplicit ? filteredTestCases : filteredTestCases.Except(explicitCases);
-        var testCases = tcs as TestCase[] ?? tcs.ToArray();
-        // TestLog.Info(string.Format("Microsoft Filter detected: LoadedTestCases {0}, Filtered Test Cases {1}", loadedTestCases.Count, testCases.Count()));
-        return testCases.Any() ? FilterByList(testCases) : NoTestsFound;
-    }
 
     /// <summary>
     /// Used when a Where statement is added as a runsettings parameter, either in a runsettings file or on the command line from dotnet using the '-- NUnit.Where .....' statement.

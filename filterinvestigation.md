@@ -72,18 +72,16 @@ After `VsTestExecution.Run` (or `IdeExecution`) is entered, the filter is passed
 the same tests with it again. The exception is a selection with explicit tests: a filter that matches an explicit
 test by name also runs it. Then `CheckFilter` selects the tests to run by id, from the discovery result.
 
-### 4 — VsTestExecution: filter rebuild from loaded test cases (non-NUnit-filter path)
+### 4 — VsTestExecution: filter rebuild from loaded test cases (legacy discovery)
 
 ```csharp
 // VsTestExecution.cs:28
 filter = Settings.DiscoveryMethod == DiscoveryMethod.Current
-    ? Settings.UseNUnitFilter
-        ? filterBuilder.ConvertVsTestFilterToNUnitFilter(vsTestFilter)    // no discovery
-        : filterBuilder.ConvertMsFilterToNUnitFilter(vsTestFilter, discovery) // uses discovery.LoadedTestCases
+    ? filterBuilder.ConvertVsTestFilterToNUnitFilter(vsTestFilter)    // no discovery
     : filterBuilder.ConvertMsFilterToNUnitFilter(vsTestFilter, discovery.LoadedTestCases);
 ```
 
-When `UseNUnitFilter=false`, the VS filter is evaluated against `discovery.LoadedTestCases` to produce the
+With `DiscoveryMethod=Legacy`, the VS filter is evaluated against `discovery.LoadedTestCases` to produce the
 final NUnit filter.
 
 ### 5 — Event listener: result converter comes from discovery
@@ -172,13 +170,13 @@ Filters are NUnit XML. The general shape is `<filter>...</filter>` wrapping one 
 ### Scenario A: `dotnet test` (no filter)
 
 ```
-RunType = CommandLineCurrentNUnit (UseNUnitFilter=true) or CommandLineCurrentVSTest
+RunType = CommandLineCurrentNUnit
 ```
 
 1. `ConvertVsTestFilterToNUnitFilter(vsFilter)`: vsFilter expression is null/empty → returns `null`
 2. `filter ??= builder.FilterByWhere(Settings.Where)`: no Where setting → `TestFilter.Empty`
 3. `VsTestExecution.CheckVsTestFilter`: vsTestFilter is empty → returns filter unchanged
-4. `VsTestExecution.CheckFilterInCurrentMode`: filter is `TestFilter.Empty` and vsTestFilter is empty →
+4. `CheckFilterInCurrentMode`: filter is `TestFilter.Empty` →
    returns `TestFilter.Empty` unchanged
 
 **Filter sent to `engine.Run`: `TestFilter.Empty` (run all 3 tests)**
@@ -209,11 +207,11 @@ RunType = CommandLineCurrentNUnit
 
 Only `Test1` is discovered. `discovery.LoadedTestCases = [Test1]`.
 
-**Step 3 — `VsTestExecution.CheckVsTestFilter` (UseNUnitFilter=true):**
+**Step 3 — `VsTestExecution.CheckVsTestFilter`:**
 
 Calls `ConvertVsTestFilterToNUnitFilter(vsTestFilter)` again → same XML as step 1 (no change).
 
-**Step 4 — `VsTestExecution.CheckFilterInCurrentMode` → `CheckFilter`:**
+**Step 4 — `CheckFilterInCurrentMode` → `CheckFilter`:**
 
 Filter is not Empty → `CheckFilter` is called. `Test1` is not explicit, so the filter is kept.
 
@@ -230,7 +228,7 @@ VS Test Explorer passes all 3 discovered test cases. The adapter never receives 
 
 1. `FilterByList(assemblyGroup)` with 3 test cases → `<filter><or><test>T1</test><test>T2</test><test>T3</test></or></filter>`
 2. `Explore` is called with that filter → discovers all 3 tests
-3. `IdeExecution.CheckFilterInCurrentMode` → `CheckFilter(filter, discovery)`:
+3. `CheckFilterInCurrentMode` → `CheckFilter(filter, discovery)`:
    - No explicit tests → the filter is kept
 
 **Filter sent to `engine.Run`:**
@@ -367,9 +365,9 @@ RunTests(sources or testCases)
 | `src/NUnitTestAdapter/NUnitTestAdapter.cs:191`               | `CreateTestPackage` — LOAD hint           |
 | `src/NUnitTestAdapter/NUnitTestFilterBuilder.cs`             | All filter construction methods           |
 | `src/NUnitTestAdapter/TestFilterConverter/TestFilterParser.cs`| VS filter → NUnit XML translation         |
-| `src/NUnitTestAdapter/ExecutionProcesses/Execution.cs`       | Base `Run` + `CheckFilter`                |
-| `src/NUnitTestAdapter/ExecutionProcesses/IdeExecution.cs`    | IDE `CheckFilterInCurrentMode`            |
-| `src/NUnitTestAdapter/ExecutionProcesses/VsTestExecution.cs` | VSTest `CheckVsTestFilter` + mode check   |
+| `src/NUnitTestAdapter/ExecutionProcesses/Execution.cs`       | `Run` + `CheckFilterInCurrentMode`        |
+| `src/NUnitTestAdapter/ExecutionProcesses/IdeExecution.cs`    | IDE mode, adds nothing to the base        |
+| `src/NUnitTestAdapter/ExecutionProcesses/VsTestExecution.cs` | VSTest `CheckVsTestFilter`                |
 | `src/NUnitTestAdapter/ExecutionProcesses/ExecutionFactory.cs`| Picks `IdeExecution` vs `VsTestExecution` |
 | `src/NUnitTestAdapter/Dump/DumpXml.cs`                       | Dump file writer                          |
 
@@ -387,9 +385,7 @@ RunType = RunType.Ide;
 var runType = !Settings.DesignMode
     ? Settings.DiscoveryMethod == DiscoveryMethod.Legacy
         ? RunType.CommandLineLegacy
-        : Settings.UseNUnitFilter
-            ? RunType.CommandLineCurrentNUnit
-            : RunType.CommandLineCurrentVSTest
+        : RunType.CommandLineCurrentNUnit
     : RunType.Ide;
 ```
 
@@ -402,7 +398,6 @@ it does not matter which host called it — the IDE path is always used when spe
 | RunType                  | Execution class    | `CheckFilterInCurrentMode` behaviour      |
 | ------------------------ | ------------------ | ----------------------------------------- |
 | `CommandLineCurrentNUnit`| `VsTestExecution`  | Calls `CheckVsTestFilter` then `CheckFilter` |
-| `CommandLineCurrentVSTest`| `VsTestExecution` | Same                                      |
 | `CommandLineLegacy`      | legacy path        | —                                         |
 | `Ide`                    | `IdeExecution`     | Calls `CheckFilter` directly              |
 
