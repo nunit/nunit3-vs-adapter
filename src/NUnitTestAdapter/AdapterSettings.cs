@@ -151,7 +151,7 @@ public class AdapterSettings(ITestLogger logger) : IAdapterSettings
     public bool ShowInternalProperties { get; private set; }
     public bool UseParentFQNForParametrizedTests { get; private set; }  // Default is false.  True can fix certain test name patterns, but may have side effects.
     public bool UseNUnitIdforTestCaseId { get; private set; }  // default is false.
-    public bool UseHierarchyProperty { get; private set; }  // default is false.
+    public bool UseHierarchyProperty { get; private set; }  // default is true.
     public int ConsoleOut { get; private set; }
     public AgentMode AgentMode { get; private set; } = AgentMode.Auto;
     public CapturedOutputMode ShowStdout { get; private set; } = CapturedOutputMode.All;
@@ -270,7 +270,7 @@ public class AdapterSettings(ITestLogger logger) : IAdapterSettings
         ShowInternalProperties = GetInnerTextAsBool(nunitNode, nameof(ShowInternalProperties), false);
         UseParentFQNForParametrizedTests = GetInnerTextAsBool(nunitNode, nameof(UseParentFQNForParametrizedTests), false);
         UseNUnitIdforTestCaseId = GetInnerTextAsBool(nunitNode, nameof(UseNUnitIdforTestCaseId), false);
-        UseHierarchyProperty = GetInnerTextAsBool(nunitNode, nameof(UseHierarchyProperty), false);
+        UseHierarchyProperty = GetInnerTextAsBool(nunitNode, nameof(UseHierarchyProperty), true);
         ApplyOutputSettings(nunitNode);
         StopOnError = GetInnerTextAsBool(nunitNode, nameof(StopOnError), false);
         UseNUnitFilter = GetInnerTextAsBool(nunitNode, nameof(UseNUnitFilter), true);
