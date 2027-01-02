@@ -114,7 +114,6 @@ public interface IAdapterSettings
 
     int AssemblySelectLimit { get; }
 
-    bool UseNUnitFilter { get; }
     bool IncludeStackTraceForSuites { get; }
     bool IncludeStackTrace { get;  }
     void Load(IDiscoveryContext context, TestLogger testLogger = null);

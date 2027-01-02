@@ -54,7 +54,6 @@ public interface IDiscoveryConverter
 
     int NoOfExplicitTestCases { get; }
     bool HasExplicitTests { get; }
-    IEnumerable<TestCase> GetExplicitTestCases(IEnumerable<TestCase> filteredTestCases);
 }
 
 public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) : IDiscoveryConverter
@@ -115,25 +114,6 @@ public class DiscoveryConverter(ITestLogger logger, IAdapterSettings settings) :
 
     private IAdapterSettings Settings { get; } = settings;
     private ITestLogger TestLog { get; } = logger;
-
-    public IEnumerable<TestCase> GetExplicitTestCases(IEnumerable<TestCase> filteredTestCases)
-    {
-        var explicitCases = new List<TestCase>();
-        foreach (var tc in filteredTestCases)
-        {
-            var correspondingNUnitTestCase = AllTestCases.FirstOrDefault(o => o.FullName == tc.FullyQualifiedName);
-            if (correspondingNUnitTestCase == null)
-            {
-                TestLog.Warning(
-                    $"CheckExplicit: Can't locate corresponding NUnit testcase {tc.FullyQualifiedName}");
-                continue;
-            }
-
-            if (correspondingNUnitTestCase.IsExplicitReverse)
-                explicitCases.Add(tc);
-        }
-        return explicitCases;
-    }
 
     public IList<TestCase> Convert(NUnitResults discoveryResults, string assemblyPath)
     {

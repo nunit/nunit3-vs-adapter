@@ -22,7 +22,6 @@ public class ExecutionTests
     {
         settings = Substitute.For<IAdapterSettings>();
         settings.DiscoveryMethod.Returns(DiscoveryMethod.Current);
-        settings.UseNUnitFilter.Returns(true);
         settings.AssemblySelectLimit.Returns(1);
         settings.ExplicitMode.Returns(ExplicitModeEnum.Strict);
         ctx = Substitute.For<IExecutionContext>();

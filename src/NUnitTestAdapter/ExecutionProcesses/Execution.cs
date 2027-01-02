@@ -89,13 +89,14 @@ public abstract class Execution(IExecutionContext ctx)
         return true;
     }
 
-    public abstract TestFilter CheckFilterInCurrentMode(TestFilter filter, IDiscoveryConverter discovery);
+    public TestFilter CheckFilterInCurrentMode(TestFilter filter, IDiscoveryConverter discovery)
+        => !discovery.IsDiscoveryMethodCurrent || filter.IsEmpty() ? filter : CheckFilter(filter, discovery);
 
     protected NUnitTestFilterBuilder CreateTestFilterBuilder()
         => new(NUnitEngineAdapter.GetService<ITestFilterService>(), Settings);
     protected ITestConverterCommon CreateConverter(DiscoveryConverter discovery) => Settings.DiscoveryMethod == DiscoveryMethod.Current ? discovery.TestConverter : discovery.TestConverterForXml;
 
-    protected TestFilter CheckFilter(TestFilter testFilter, IDiscoveryConverter discovery)
+    private TestFilter CheckFilter(TestFilter testFilter, IDiscoveryConverter discovery)
     {
         if (discovery.NoOfLoadedTestCases == 0)
             return testFilter;

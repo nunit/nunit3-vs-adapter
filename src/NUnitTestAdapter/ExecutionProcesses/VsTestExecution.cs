@@ -26,41 +26,12 @@ public class VsTestExecution(IExecutionContext ctx) : Execution(ctx)
         // NOTE This overwrites filter used in call
         var filterBuilder = CreateTestFilterBuilder();
         filter = Settings.DiscoveryMethod == DiscoveryMethod.Current
-            ? Settings.UseNUnitFilter
-                ? filterBuilder.ConvertVsTestFilterToNUnitFilter(vsTestFilter)
-                : filterBuilder.ConvertMsFilterToNUnitFilter(vsTestFilter, discovery)
+            ? filterBuilder.ConvertVsTestFilterToNUnitFilter(vsTestFilter)
             : filterBuilder.ConvertMsFilterToNUnitFilter(vsTestFilter, discovery.LoadedTestCases);
 
         Dump?.AddXmlElement("MicrosoftTestFilter", $"{vsTestFilter.MsTestCaseFilterExpression?.TestCaseFilterValue}");
         Dump?.DumpVSInputFilter(filter, "(At Execution (Microsoft Test Filter)");
 
         return filter;
-    }
-    public override TestFilter CheckFilterInCurrentMode(TestFilter filter, IDiscoveryConverter discovery)
-    {
-        if (!discovery.IsDiscoveryMethodCurrent)
-            return filter;
-        if (filter != TestFilter.Empty)
-        {
-            filter = CheckFilter(filter, discovery);
-        }
-        else if (VsTestFilter is { IsEmpty: false } && !Settings.UseNUnitFilter)
-        {
-            var s = VsTestFilter.MsTestCaseFilterExpression.TestCaseFilterValue;
-            var scount = s.Split('|', '&').Length;
-            filter = CheckAssemblySelectLimit(filter, scount);
-        }
-
-        return filter;
-    }
-
-    private TestFilter CheckAssemblySelectLimit(TestFilter filter, int scount)
-    {
-        if (scount <= Settings.AssemblySelectLimit)
-        {
-            return filter;
-        }
-        TestLog.Debug("Setting filter to empty due to Test Filter size which is exceeding AssemblySelectLimit");
-        return TestFilter.Empty;
     }
 }

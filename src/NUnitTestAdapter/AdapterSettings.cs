@@ -163,7 +163,6 @@ public class AdapterSettings(ITestLogger logger) : IAdapterSettings
     public DiscoveryMethod DiscoveryMethod { get; private set; } = DiscoveryMethod.Current;
     public bool SkipNonTestAssemblies { get; private set; }
     public int AssemblySelectLimit { get; private set; }
-    public bool UseNUnitFilter { get; private set; }
     public bool IncludeStackTraceForSuites { get; private set; }
 
     public bool IncludeStackTrace { get; private set; }
@@ -273,7 +272,6 @@ public class AdapterSettings(ITestLogger logger) : IAdapterSettings
         UseHierarchyProperty = GetInnerTextAsBool(nunitNode, nameof(UseHierarchyProperty), false);
         ApplyOutputSettings(nunitNode);
         StopOnError = GetInnerTextAsBool(nunitNode, nameof(StopOnError), false);
-        UseNUnitFilter = GetInnerTextAsBool(nunitNode, nameof(UseNUnitFilter), true);
         IncludeStackTraceForSuites = GetInnerTextAsBool(nunitNode, nameof(IncludeStackTraceForSuites), true);
         IncludeStackTrace = GetInnerTextAsBool(nunitNode, nameof(IncludeStackTrace), true);
         StackTrace = ResolveStackTrace(nunitNode);
